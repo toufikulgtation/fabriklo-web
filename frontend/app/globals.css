@@ -236,16 +236,6 @@ header.scrolled {
   width: auto
 }
 
-.demo-badge {
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: .18em;
-  color: #fff;
-  background: var(--red);
-  padding: 4px 8px;
-  border-radius: 99px
-}
-
 nav.main {
   display: flex;
   gap: 30px;
@@ -4295,3 +4285,45 @@ button {
  .fit-zoom-tools{bottom:auto;top:96px;right:4px}
 }
 @media(prefers-reduced-motion:reduce){.fit-bg img,.fit-photo-incoming,.fit-change,.fit-scan,.fit-stitch-label,.fit-stitch-label svg,.fit-dots i{animation:none}.fit-zoom-layer,.fit-card{transition:none}}
+
+/* ---------- mobile polish pass (2026-12-26) ---------- */
+@media (pointer:coarse){#cursor{display:none!important}}
+@media(max-width:860px){
+  html,body{overflow-x:clip}
+  /* tap targets >=40px */
+  .fit-gender button{min-height:40px;padding-inline:16px}
+  .fit-zoom-tools button{min-width:40px;min-height:40px}
+  .fit-sizes button,.size-row button{min-width:42px;min-height:42px}
+  .tag-size{min-width:40px;min-height:40px}
+  .pin{width:44px;height:44px}
+  .rail-restock{min-height:40px;padding:10px 4px}
+  footer a,footer button{display:inline-flex;align-items:center;min-height:40px;padding-block:6px}
+  .look-tabs button,.cat-filter button{min-height:40px}
+  /* hero: ghost word + title fit width */
+  .hero-ghost{font-size:19vw!important;letter-spacing:.02em}
+  .orbit-title,.hero-title{font-size:15vw!important}
+  /* fit room */
+  .fit-stage-tag{top:6px;max-width:78vw;text-align:center}
+  .fit-stage{padding-top:54px}
+  .fit-zoom-tools{transform:scale(.92);transform-origin:bottom right}
+  .fit-card b,.fit-card-name{position:relative;z-index:2}
+  .fit-card-img img{max-height:62%}
+  .fit-cats{overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .fit-cats::-webkit-scrollbar{display:none}
+  .fit-cats button{min-height:42px;flex:0 0 auto}
+  /* search */
+  .search-title,.search-head input{font-size:26px!important}
+  /* rail viewer panel scrolls instead of clipping */
+  .detail-panel{max-height:46svh;overflow-y:auto}
+  .detail-panel h3{font-size:26px}
+  /* toast above bottom bars */
+  .toast{bottom:calc(18px + env(safe-area-inset-bottom));max-width:calc(100vw - 32px)}
+}
+@media(max-width:420px){
+  .fit-brand{gap:8px}
+  .fit-title{font-size:20px}
+  .fit-buy{gap:10px}
+  .news-form{flex-direction:column;border-radius:24px;padding:8px}
+  .news-form input{min-height:48px;text-align:center}
+  .news-form button{min-height:48px;width:100%}
+}

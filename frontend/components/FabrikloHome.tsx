@@ -258,7 +258,6 @@ export default function FabrikloHome() {
         <div className="wrap bar">
           <a className="brand" href="#top" aria-label="Fabriklo home">
             <img src="/images/fabriklo-asset-091867.png" alt="Fabriklo logo" />
-            <span className="demo-badge">DEMO</span>
           </a>
           <nav className="main" aria-label="Main">
             <a href="#fit">Fit Room</a>

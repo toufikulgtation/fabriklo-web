@@ -335,6 +335,15 @@ nav.main+.bar-actions {
     display: none
   }
 
+  .bar {
+    justify-content: space-between;
+    gap: 12px
+  }
+
+  nav.main+.bar-actions {
+    margin-left: auto
+  }
+
   #burger {
     display: grid
   }

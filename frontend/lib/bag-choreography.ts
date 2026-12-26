@@ -34,9 +34,28 @@ export function prefersReducedMotion(): boolean {
 }
 
 let activeFlight = false;
+/** Serializes bag flights: a click during a flight queues instead of dropping. */
+let flightQueue: Promise<unknown> = Promise.resolve();
+/** Last landed total, so a queued flight counts from the right number. */
+let lastLandedTotal: number | null = null;
 
 export function isBagFlightBusy(): boolean {
   return activeFlight;
+}
+
+/**
+ * Wait for an animation, but never forever: WAAPI `finished` can stay
+ * pending indefinitely (hidden tab, element unrendered, cancelled fill),
+ * which used to hang the whole sequence with activeFlight stuck on.
+ */
+function awaitAnim(anim: Animation, durationMs: number): Promise<void> {
+  return Promise.race([
+    anim.finished.then(
+      () => undefined,
+      () => undefined
+    ),
+    waitMs(durationMs + 350),
+  ]);
 }
 
 /**
@@ -47,19 +66,37 @@ export function isBagFlightBusy(): boolean {
  * 3. Bag squashes & counts up ("N / BAG") on each catch.
  * 4. Bag flies to the nav #bagBtn icon and hands off the live count.
  */
-export async function runBagDrop({
-  entries,
-  button,
-  labelEl,
-  addingLabel = "Adding…",
-  doneLabel = "✓ Added",
-  initialCount,
-  onCommit,
-  onHoldCount,
-}: BagDropOptions): Promise<boolean> {
-  if (activeFlight || !entries.length || typeof document === "undefined") {
-    return false;
+export function runBagDrop(opts: BagDropOptions): Promise<boolean> {
+  if (!opts.entries.length || typeof document === "undefined") {
+    return Promise.resolve(false);
   }
+  const queuedBehind = activeFlight;
+  const run = flightQueue.then(() => runBagDropOnce(opts, queuedBehind));
+  // Keep the queue alive even if a flight somehow rejects.
+  flightQueue = run.then(
+    () => undefined,
+    () => undefined
+  );
+  return run;
+}
+
+async function runBagDropOnce(
+  {
+    entries,
+    button,
+    labelEl,
+    addingLabel = "Adding…",
+    doneLabel = "✓ Added",
+    initialCount,
+    onCommit,
+    onHoldCount,
+  }: BagDropOptions,
+  queuedBehind: boolean
+): Promise<boolean> {
+  // A queued flight starts from where the previous one landed, not the
+  // stale count captured at click time.
+  const startCount =
+    queuedBehind && lastLandedTotal !== null ? lastLandedTotal : initialCount;
 
   const reduced = prefersReducedMotion();
   const setLabel = (text: string) => {
@@ -67,14 +104,23 @@ export async function runBagDrop({
   };
 
   activeFlight = true;
+  lastLandedTotal = startCount;
   button?.classList.add("is-adding");
   setLabel(addingLabel);
 
+  const committed = new Set<number>();
+  const commitEntry = (idx: number) => {
+    if (committed.has(idx)) return;
+    committed.add(idx);
+    const en = entries[idx];
+    onCommit(en.id, en.size ?? "M", en.qty ?? 1);
+    lastLandedTotal = (lastLandedTotal ?? startCount) + (en.qty ?? 1);
+  };
   const commitAll = () => {
-    for (const en of entries) {
-      en.onDetach?.();
-      onCommit(en.id, en.size ?? "M", en.qty ?? 1);
-    }
+    entries.forEach((en, idx) => {
+      if (!committed.has(idx)) en.onDetach?.();
+      commitEntry(idx);
+    });
   };
 
   if (reduced) {
@@ -103,8 +149,8 @@ export async function runBagDrop({
 
   const parts = [back, front];
   try {
-    let landed = initialCount;
-    onHoldCount(initialCount);
+    let landed = startCount;
+    onHoldCount(startCount);
 
     flight.classList.add("on");
     parts.forEach((p) => p.getAnimations().forEach((a) => a.cancel()));
@@ -123,7 +169,7 @@ export async function runBagDrop({
         { duration: 600, easing: EASE_OUT, fill: "forwards" }
       )
     );
-    await Promise.all(pop.map((a) => a.finished.catch(() => {})));
+    await Promise.all(pop.map((a) => awaitAnim(a, 600)));
 
     const bagRect = front.getBoundingClientRect();
     const mouthX = bagRect.left + bagRect.width / 2;
@@ -133,7 +179,6 @@ export async function runBagDrop({
       const en = entries[idx];
       const src = en.sourceEl;
       const qty = en.qty ?? 1;
-      const size = en.size ?? "M";
       const product = byId(en.id);
 
       if (src) {
@@ -182,13 +227,13 @@ export async function runBagDrop({
           ],
           { duration: 780, fill: "forwards" }
         );
-        await drop.finished.catch(() => {});
+        await awaitAnim(drop, 780);
         clone.remove();
       } else {
         en.onDetach?.();
       }
 
-      onCommit(en.id, size, qty);
+      commitEntry(idx);
       landed += qty;
       badge.textContent = `${landed} / BAG`;
       badge.animate(
@@ -254,7 +299,7 @@ export async function runBagDrop({
         { duration: 680, fill: "forwards" }
       )
     );
-    await Promise.all(flyAnim.map((a) => a.finished.catch(() => {})));
+    await Promise.all(flyAnim.map((a) => awaitAnim(a, 680)));
 
     flight.classList.remove("on");
     parts.forEach((p) => p.getAnimations().forEach((a) => a.cancel()));
@@ -271,7 +316,24 @@ export async function runBagDrop({
     button?.classList.add("is-done");
     setLabel(doneLabel);
     return true;
+  } catch {
+    // Never lose the add or wedge the choreography on an animation error.
+    commitAll();
+    button?.classList.remove("is-adding");
+    button?.classList.add("is-done");
+    setLabel(doneLabel);
+    return true;
   } finally {
+    // Guaranteed cleanup on every path: overlay off, fill-forwards
+    // animations cancelled, stray clones removed, count released.
+    flight.classList.remove("on");
+    flight
+      .querySelectorAll(".bag-drop-clone")
+      .forEach((clone) => clone.remove());
+    parts.forEach((p) => p.getAnimations().forEach((a) => a.cancel()));
+    badge.getAnimations().forEach((a) => a.cancel());
+    badge.style.opacity = "0";
+    button?.classList.remove("is-adding");
     onHoldCount(null);
     activeFlight = false;
   }

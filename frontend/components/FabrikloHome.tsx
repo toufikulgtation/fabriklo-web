@@ -347,13 +347,6 @@ export default function FabrikloHome() {
       <main id="top">
         <HeroOrbit onAddWithBagDrop={handleAddWithBagDrop} />
 
-        <FitRoom
-          bagCount={shownCount}
-          onOpenBag={() => setBagOpen(true)}
-          onToast={showToast}
-          onAddBatchWithBagDrop={handleAddBatchWithBagDrop}
-        />
-
         <div className="band-wrap">
           <div className="band" aria-hidden="true">
             <div className="band-track" id="bandTrack">
@@ -363,6 +356,13 @@ export default function FabrikloHome() {
             </div>
           </div>
         </div>
+
+        <FitRoom
+          bagCount={shownCount}
+          onOpenBag={() => setBagOpen(true)}
+          onToast={showToast}
+          onAddBatchWithBagDrop={handleAddBatchWithBagDrop}
+        />
 
         <RailSection
           takenRail={takenRail}

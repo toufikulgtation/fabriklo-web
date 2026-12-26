@@ -285,12 +285,12 @@ export const LOOKS: readonly Look[] = [
     title: "Forest Layer",
     kicker: "Look 02 — Layered",
     bg: "#0a624a",
-    img: "/images/sneakers-f29fa8.png",
+    img: "/images/look-forest-layer.png",
     desc: "A forest overshirt thrown over mint, finished with a wide cream trouser. Soft outside, sharp underneath.",
     pieces: [
       { id: "overshirt", x: 38, y: 42 },
       { id: "polo", x: 52, y: 38 },
-      { id: "tote", x: 72, y: 72 },
+      { id: "tote", x: 78, y: 68 },
     ],
   },
   {

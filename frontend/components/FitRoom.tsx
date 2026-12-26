@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SIZES, byId, formatTaka, type Product, type Size } from "@/lib/catalog";
-import { isBagFlightBusy } from "@/lib/bag-choreography";
 
 export type FitCategory = "Tops" | "Outerwear" | "Bottoms" | "Shoes" | "Accessories";
 export type FitGender = "male" | "female";
@@ -254,7 +253,6 @@ export default function FitRoom({
   };
 
   const handleAddSelected = async () => {
-    if (isBagFlightBusy()) return;
     const ok = await onAddBatchWithBagDrop({
       entries: [
         {
@@ -278,7 +276,7 @@ export default function FitRoom({
   };
 
   const handleAddFullFit = async () => {
-    if (isBagFlightBusy() || !equippedIds.length) return;
+    if (!equippedIds.length) return;
     const ok = await onAddBatchWithBagDrop({
       entries: equippedIds.map((id) => ({
         id,

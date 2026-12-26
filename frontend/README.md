@@ -36,6 +36,8 @@ npm run start
   drop off their hangers into it in stagger, the bag flies to the nav icon
   and the count updates; bought pieces leave an empty hanger on the rail /
   in the look panel (discreet Restock link replays the demo)
+- **Fit Room** — virtual try-on: full worn-model photo per piece/gender
+  (`public/images/fit/`), crossfade swap, category pills, Full Fit add
 - Categories, draggable lookbook, product grid with filters
 - Brand story, newsletter, footer
 - Working bag drawer, search overlay, toasts, mobile menu, responsive
@@ -48,12 +50,15 @@ app/
   page.tsx          Homepage entry
   globals.css       All design styles (brand colours, sections, responsive)
 components/
-  FabrikloHome.tsx  Homepage markup (client component)
+  FabrikloHome.tsx  Homepage composition + bag state (client component)
+  HeroOrbit.tsx / RailSection.tsx / ShopTheLook.tsx / FitRoom.tsx …
+                    One component per section
 lib/
-  catalog.js        Demo products / looks / categories  <-- EDIT THIS
-  fabriklo-init.js  All interactivity (orbit, rail, viewer, bag, search…)
+  catalog.ts        Typed demo products / looks / categories  <-- EDIT THIS
+  bag-choreography.ts  Paper-bag drop animation
 public/
   images/           Product / look / category photos (demo placeholders)
+  images/fit/       Worn-model Fit Room photos (fit-<gender>-<id>.jpg)
   brand/            Real Fabriklo logo files
 ```
 
@@ -64,10 +69,10 @@ To go live:
 
 1. Put real product photos in `public/images/`
    (transparent-background cut-outs work best for the orbit and rail).
-2. Edit `lib/catalog.js` — update `PRODUCTS` (id, name, cat, price, img, desc),
+2. Edit `lib/catalog.ts` — update `PRODUCTS` (id, name, cat, price, img, desc),
    then point `ORBIT`, `LOOKS` and `CATS` at the real product ids.
 3. Remove the `DEMO` badge / demo-price labels in
-   `components/FabrikloHome.tsx` and `lib/fabriklo-init.js` when prices are real.
+   the components when prices are real.
 4. Wire Add to Bag / checkout / newsletter to the real backend or commerce
    platform — currently the bag is in-memory demo state only.
 
@@ -83,4 +88,4 @@ To go live:
 The rail 360 viewer is a **thin image spin** (front photo → plain back with
 stitched label). A realistic 3D product needs a real 3D model (e.g. Blender
 GLB) or multi-angle turntable photos from the product shoot — once those
-assets exist, the viewer in `lib/fabriklo-init.js` can be swapped to load them.
+assets exist, `components/ThreeGarmentViewer.tsx` already loads them via `glbUrl` in `lib/catalog.ts` to load them.

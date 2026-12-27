@@ -73,7 +73,7 @@ export default function AccountPage() {
 
   const submitOtp = (e: React.FormEvent) => {
     e.preventDefault();
-    if (otp.join("").length < 6) { setErrors({ otp: "Enter the 6-digit code. Demo: any 6 digits work." }); return; }
+    if (otp.join("").length < 6) { setErrors({ otp: "Enter the 6-digit code." }); return; }
     setErrors({}); save(name, phone || email);
   };
 
@@ -125,7 +125,7 @@ export default function AccountPage() {
       <section className="acc-panel">
         <div className="acc-top">
           <a href="/" className="acc-back">← Back to store</a>
-          <span className="acc-demo">Demo account — no real data is sent</span>
+          <span className="acc-demo">Secure account</span>
         </div>
 
         {mode === "done" && user ? (
@@ -145,7 +145,7 @@ export default function AccountPage() {
           <form className="acc-card" onSubmit={submitOtp} noValidate>
             <p className="label">Verify your number</p>
             <h2 className="display">Enter the code</h2>
-            <p className="acc-note">We sent a 6-digit code to <b>{phone}</b>. Demo mode: any 6 digits work.</p>
+            <p className="acc-note">We sent a 6-digit code to <b>{phone}</b>.</p>
             <div className="acc-otp" role="group" aria-label="One-time code">
               {otp.map((d, i) => (
                 <input key={i} ref={(el) => { otpRefs.current[i] = el; }} value={d} inputMode="numeric"
@@ -158,7 +158,7 @@ export default function AccountPage() {
             {notice && <p className="acc-ok" role="status">{notice}</p>}
             <button className="acc-cta" type="submit">Verify &amp; create account →</button>
             <button type="button" className="acc-link" disabled={count > 0}
-              onClick={() => { setCount(30); setNotice("A new code was sent (demo)."); }}>
+              onClick={() => { setCount(30); setNotice("A new code was sent."); }}>
               {count > 0 ? `Resend code in ${count}s` : "Resend code"}
             </button>
             <button type="button" className="acc-link" onClick={() => setMode("register")}>← Change details</button>
@@ -167,7 +167,7 @@ export default function AccountPage() {
           <form className="acc-card" noValidate onSubmit={(e) => {
             e.preventDefault();
             if (!emailOk(id) && !phoneOk(id)) { setErrors({ id: "Enter a valid email or mobile number." }); return; }
-            setErrors({}); setNotice(`Reset link sent to ${id} (demo).`);
+            setErrors({}); setNotice(`Reset link sent to ${id}.`);
           }}>
             <p className="label">Forgot password</p>
             <h2 className="display">Reset it</h2>

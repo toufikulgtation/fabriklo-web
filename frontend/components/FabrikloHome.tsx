@@ -13,6 +13,7 @@ import HeroOrbit from "./HeroOrbit";
 import FitRoom from "./FitRoom";
 import RailSection from "./RailSection";
 import ShopTheLook from "./ShopTheLook";
+import StepInside from "./StepInside";
 import { CategoriesSection, LookbookSection } from "./CategoriesAndLookbook";
 import ProductGrid from "./ProductGrid";
 import StitchDivider from "./StitchDivider";
@@ -379,6 +380,8 @@ export default function FabrikloHome() {
           onToast={showToast}
           onAddBatchWithBagDrop={handleAddBatchWithBagDrop}
         />
+
+        <StepInside onAddWithBagDrop={handleAddWithBagDrop} />
 
         <CategoriesSection onSelectCategory={filterAndScroll} />
 

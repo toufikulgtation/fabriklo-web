@@ -432,23 +432,18 @@ nav.main+.bar-actions {
 
 .hero-ghost {
   position: absolute;
-  top: 11%;
-  top: 10%;
+  top: 14%;
   left: 50%;
   transform: translateX(-50%);
-  font-size: clamp(90px, 17.5vw, 270px);
-  line-height: .9;
-  font-family: "Teko", "Anton", sans-serif;
-  font-weight: 600;
-  letter-spacing: 0.09em;
-  font-size: clamp(106px, 19.5vw, 300px);
-  line-height: .88;
-  color: transparent;
-  -webkit-text-stroke: 1.5px rgba(23, 21, 68, .16);
-  -webkit-text-stroke: 1.5px rgba(23, 21, 68, .15);
-  white-space: nowrap;
+  width: min(990px, 74vw);
   pointer-events: none;
   user-select: none
+}
+
+.hero-ghost img {
+  width: 100%;
+  height: auto;
+  display: block;
 }
 
 .hero-top {
@@ -7321,8 +7316,8 @@ button {
   position: fixed;
   inset: 0;
   z-index: 220;
-  background: rgba(17, 15, 54, 0.56);
-  backdrop-filter: blur(8px);
+  background: rgba(17, 15, 54, 0.34);
+  backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -7334,10 +7329,12 @@ button {
   width: min(760px, 100%);
   max-height: 90svh;
   overflow-y: auto;
-  background: var(--cream);
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  box-shadow: 0 28px 64px rgba(13, 11, 40, 0.34);
+  background: rgba(245, 239, 227, 0.68);
+  backdrop-filter: blur(24px) saturate(145%);
+  -webkit-backdrop-filter: blur(24px) saturate(145%);
+  border: 1.5px solid rgba(255, 255, 255, 0.58);
+  border-radius: 24px;
+  box-shadow: 0 28px 68px rgba(13, 11, 40, 0.28);
   display: grid;
   grid-template-columns: 1fr 1.05fr;
   gap: 24px;
@@ -7349,15 +7346,15 @@ button {
   top: 14px;
   right: 14px;
   z-index: 2;
-  background: var(--paper);
-  border: 1px solid var(--line);
+  background: rgba(251, 247, 238, 0.65);
+  border: 1px solid rgba(23, 21, 68, 0.16);
 }
 
 .uz-qv-media {
   position: relative;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  background: rgba(251, 247, 238, 0.52);
+  border: 1px solid rgba(255, 255, 255, 0.52);
+  border-radius: 16px;
   min-height: 280px;
   display: flex;
   align-items: center;
@@ -7454,9 +7451,9 @@ button {
 .uz-qv-size {
   flex: 1;
   min-height: 40px;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  background: var(--paper);
+  border-radius: 10px;
+  border: 1px solid rgba(23, 21, 68, 0.16);
+  background: rgba(251, 247, 238, 0.62);
   font-size: 13px;
   font-weight: 800;
   color: var(--navy);
@@ -7478,9 +7475,9 @@ button {
   align-items: center;
   gap: 12px;
   align-self: flex-start;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  background: rgba(251, 247, 238, 0.62);
+  border: 1px solid rgba(23, 21, 68, 0.16);
+  border-radius: 10px;
   padding: 2px 8px;
 }
 

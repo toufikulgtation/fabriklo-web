@@ -45,15 +45,8 @@ export default function ZipperIntro({
         <div className="uz-shutter-shadow" />
       </div>
 
-      {/* Top storefront shutter box / fascia with small Fabriklo logo */}
-      <div className="uz-shutter-fascia" ref={fasciaRef}>
-        <img
-          className="uz-fascia-logo"
-          src="/brand/fabriklo-shutter-logo.png"
-          alt="Fabriklo"
-          draggable={false}
-        />
-      </div>
+      {/* Top storefront shutter box / fascia (clean, no logo) */}
+      <div className="uz-shutter-fascia" ref={fasciaRef} />
 
       {/* Scene 1 hint */}
       <div className="uz-hint" ref={hintRef}>

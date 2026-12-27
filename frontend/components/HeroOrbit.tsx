@@ -30,8 +30,8 @@ export default function HeroOrbit({ onAddWithBagDrop }: HeroOrbitProps) {
   const [size, setSize] = useState<Size>("M");
   const [nameAnimKey, setNameAnimKey] = useState(0);
 
-  const goToRef = useRef<(idx: number) => void>(() => {});
-  const interactRef = useRef<() => void>(() => {});
+  const goToRef = useRef<(idx: number) => void>(() => { });
+  const interactRef = useRef<() => void>(() => { });
   const frontIdxRef = useRef(0);
   const addTimerRef = useRef<number | null>(null);
 
@@ -277,179 +277,183 @@ export default function HeroOrbit({ onAddWithBagDrop }: HeroOrbitProps) {
   return (
     <section className="hero" id="hero" ref={heroRef}>
       <HeroFabricWave hostRef={heroRef} />
-      <div className="hero-ghost display" aria-hidden="true">
-        FABRIKLO
-      </div>
-      <div className="wrap hero-top">
-        <div className="label">
-          New Season <b>·</b> Drop 01
-          <br />
-          <span style={{ letterSpacing: ".22em" }}>Stitched in colour</span>
+        <div className="hero-ghost" aria-hidden="true">
+          <img
+            src="/brand/fabriklo-wordmark-outline.png"
+            alt=""
+            draggable={false}
+          />
         </div>
-        <p className="hero-tag">
-          Not for everyone.
-          <br />
-          <em>Always for you!</em>
-        </p>
-      </div>
-
-      <div
-        className="orbit-stage"
-        id="orbitStage"
-        ref={stageRef}
-        aria-label="Drag to spin the collection"
-      >
-        <div className="orbit-ring" id="orbitRing" ref={ringRef} />
-        <div id="orbitItems">
-          {ORBIT.map((p, i) => {
-            const isInspected = inspectedIdx === i && frontIdx === i;
-            return (
-              <div
-                key={p.id}
-                className={`orbit-item${isInspected ? " is-inspected" : ""}`}
-                data-orbit-idx={i}
-                ref={(el) => {
-                  itemRefs.current[i] = el;
-                }}
-                aria-label={`Focus ${p.name}`}
-              >
-                <img src={p.img} alt={p.name} draggable={false} />
-                {isInspected && (
-                  <a
-                    className="orbit-view-btn"
-                    href={`/products/${p.id}`}
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onPointerUp={(e) => e.stopPropagation()}
-                  >
-                    View Details →
-                  </a>
-                )}
-              </div>
-            );
-          })}
-        </div>
-        <h1
-          key={nameAnimKey}
-          className="hero-name display pop"
-          id="heroName"
-          aria-live="polite"
-        >
-          {activeProduct.short.split("").map((ch, j) => (
-            <span
-              key={j}
-              style={{ ["--i" as string]: j } as React.CSSProperties}
-            >
-              {ch === " " ? "\u00A0" : ch}
-            </span>
-          ))}
-        </h1>
-      </div>
-
-      <div className="wrap hero-bottom">
-        <div className="hero-meta">
-          <span className="label">The Orbit Edit</span>
-          <p>
-            Six pieces, one ring. Spin the collection, stop on the one that
-            feels like you — then make it yours.
-          </p>
-          <div className="drag-hint">
-            <span>Drag</span>
-            <span className="track">
-              <i />
-            </span>
-            <span>to spin</span>
+        <div className="wrap hero-top">
+          <div className="label">
+            New Season <b>·</b> Drop 01
+            <br />
+            <span style={{ letterSpacing: ".22em" }}>Stitched in colour</span>
           </div>
+          <p className="hero-tag">
+            Not for everyone.
+            <br />
+            <em>Always for you!</em>
+          </p>
         </div>
 
-        <div className="hero-nav">
-          <button
-            className="arrow-btn"
-            id="orbitPrev"
-            aria-label="Previous piece"
-            onClick={() =>
-              goToRef.current((frontIdx - 1 + ORBIT.length) % ORBIT.length)
-            }
+        <div
+          className="orbit-stage"
+          id="orbitStage"
+          ref={stageRef}
+          aria-label="Drag to spin the collection"
+        >
+          <div className="orbit-ring" id="orbitRing" ref={ringRef} />
+          <div id="orbitItems">
+            {ORBIT.map((p, i) => {
+              const isInspected = inspectedIdx === i && frontIdx === i;
+              return (
+                <div
+                  key={p.id}
+                  className={`orbit-item${isInspected ? " is-inspected" : ""}`}
+                  data-orbit-idx={i}
+                  ref={(el) => {
+                    itemRefs.current[i] = el;
+                  }}
+                  aria-label={`Focus ${p.name}`}
+                >
+                  <img src={p.img} alt={p.name} draggable={false} />
+                  {isInspected && (
+                    <a
+                      className="orbit-view-btn"
+                      href={`/products/${p.id}`}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onPointerUp={(e) => e.stopPropagation()}
+                    >
+                      View Details →
+                    </a>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          <h1
+            key={nameAnimKey}
+            className="hero-name display pop"
+            id="heroName"
+            aria-live="polite"
           >
-            <svg viewBox="0 0 24 24">
-              <path d="M19 12H5m6-7-7 7 7 7" />
-            </svg>
-          </button>
-          <div>
-            <div className="hero-index">
-              <span id="orbitIndex">
-                {String(frontIdx + 1).padStart(2, "0")}
-              </span>{" "}
-              <small>/ {String(ORBIT.length).padStart(2, "0")}</small>
+            {activeProduct.short.split("").map((ch, j) => (
+              <span
+                key={j}
+                style={{ ["--i" as string]: j } as React.CSSProperties}
+              >
+                {ch === " " ? "\u00A0" : ch}
+              </span>
+            ))}
+          </h1>
+        </div>
+
+        <div className="wrap hero-bottom">
+          <div className="hero-meta">
+            <span className="label">The Orbit Edit</span>
+            <p>
+              Six pieces, one ring. Spin the collection, stop on the one that
+              feels like you — then make it yours.
+            </p>
+            <div className="drag-hint">
+              <span>Drag</span>
+              <span className="track">
+                <i />
+              </span>
+              <span>to spin</span>
+            </div>
+          </div>
+
+          <div className="hero-nav">
+            <button
+              className="arrow-btn"
+              id="orbitPrev"
+              aria-label="Previous piece"
+              onClick={() =>
+                goToRef.current((frontIdx - 1 + ORBIT.length) % ORBIT.length)
+              }
+            >
+              <svg viewBox="0 0 24 24">
+                <path d="M19 12H5m6-7-7 7 7 7" />
+              </svg>
+            </button>
+            <div>
+              <div className="hero-index">
+                <span id="orbitIndex">
+                  {String(frontIdx + 1).padStart(2, "0")}
+                </span>{" "}
+                <small>/ {String(ORBIT.length).padStart(2, "0")}</small>
+              </div>
+              <div
+                className="dots"
+                id="orbitDots"
+                style={{ marginTop: "8px" }}
+              >
+                {ORBIT.map((p, i) => (
+                  <i
+                    key={p.id}
+                    className={i === frontIdx ? "on" : undefined}
+                    onClick={() => goToRef.current(i)}
+                  />
+                ))}
+              </div>
+            </div>
+            <button
+              className="arrow-btn"
+              id="orbitNext"
+              aria-label="Next piece"
+              onClick={() => goToRef.current((frontIdx + 1) % ORBIT.length)}
+            >
+              <svg viewBox="0 0 24 24">
+                <path d="M5 12h14m-6-7 7 7-7 7" />
+              </svg>
+            </button>
+          </div>
+
+          <div className="buy-panel">
+            <div className="buy-row">
+              <div>
+                <div className="buy-name" id="buyName">
+                  {activeProduct.name}
+                </div>
+                <div className="buy-sub" id="buySub">
+                  {activeProduct.desc} · Demo price
+                </div>
+              </div>
+              <div className="buy-price" id="buyPrice">
+                {formatTaka(activeProduct.price)}
+              </div>
             </div>
             <div
-              className="dots"
-              id="orbitDots"
-              style={{ marginTop: "8px" }}
+              className="sizes"
+              id="sizeRow"
+              role="group"
+              aria-label="Choose size"
             >
-              {ORBIT.map((p, i) => (
-                <i
-                  key={p.id}
-                  className={i === frontIdx ? "on" : undefined}
-                  onClick={() => goToRef.current(i)}
-                />
+              {SIZES.map((s) => (
+                <button
+                  key={s}
+                  className={`size${size === s ? " sel" : ""}`}
+                  onClick={() => {
+                    setSize(s);
+                    interactRef.current();
+                  }}
+                >
+                  {s}
+                </button>
               ))}
             </div>
+            <button
+              className="cta"
+              id="heroAdd"
+              ref={addBtnRef}
+              onClick={handleHeroAdd}
+            >
+              <span ref={addLabelRef}>Add to Bag</span>
+            </button>
           </div>
-          <button
-            className="arrow-btn"
-            id="orbitNext"
-            aria-label="Next piece"
-            onClick={() => goToRef.current((frontIdx + 1) % ORBIT.length)}
-          >
-            <svg viewBox="0 0 24 24">
-              <path d="M5 12h14m-6-7 7 7-7 7" />
-            </svg>
-          </button>
         </div>
-
-        <div className="buy-panel">
-          <div className="buy-row">
-            <div>
-              <div className="buy-name" id="buyName">
-                {activeProduct.name}
-              </div>
-              <div className="buy-sub" id="buySub">
-                {activeProduct.desc} · Demo price
-              </div>
-            </div>
-            <div className="buy-price" id="buyPrice">
-              {formatTaka(activeProduct.price)}
-            </div>
-          </div>
-          <div
-            className="sizes"
-            id="sizeRow"
-            role="group"
-            aria-label="Choose size"
-          >
-            {SIZES.map((s) => (
-              <button
-                key={s}
-                className={`size${size === s ? " sel" : ""}`}
-                onClick={() => {
-                  setSize(s);
-                  interactRef.current();
-                }}
-              >
-                {s}
-              </button>
-            ))}
-          </div>
-          <button
-            className="cta"
-            id="heroAdd"
-            ref={addBtnRef}
-            onClick={handleHeroAdd}
-          >
-            <span ref={addLabelRef}>Add to Bag</span>
-          </button>
-        </div>
-      </div>
     </section>
   );
 }

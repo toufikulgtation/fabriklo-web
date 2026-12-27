@@ -26,6 +26,7 @@ export default function HeroOrbit({ onAddWithBagDrop }: HeroOrbitProps) {
   const addLabelRef = useRef<HTMLSpanElement | null>(null);
 
   const [frontIdx, setFrontIdx] = useState(0);
+  const [inspectedIdx, setInspectedIdx] = useState<number | null>(null);
   const [size, setSize] = useState<Size>("M");
   const [nameAnimKey, setNameAnimKey] = useState(0);
 
@@ -118,15 +119,20 @@ export default function HeroOrbit({ onAddWithBagDrop }: HeroOrbitProps) {
       if (!dragging) return;
       dragging = false;
       lastInteract = performance.now();
-      // If user tapped a side garment directly, rotate it to the front
+      // If user tapped a side garment, rotate it to front; if front garment, toggle View Details button
       if (dragDist < 7) {
         const el = document
           .elementFromPoint(e.clientX, e.clientY)
           ?.closest<HTMLElement>("[data-orbit-idx]");
         if (el) {
           const idx = Number(el.dataset.orbitIdx);
-          if (!Number.isNaN(idx) && idx !== frontIdxRef.current) {
-            goTo(idx);
+          if (!Number.isNaN(idx)) {
+            if (idx !== frontIdxRef.current) {
+              setInspectedIdx(null);
+              goTo(idx);
+            } else {
+              setInspectedIdx((prev) => (prev === idx ? null : idx));
+            }
           }
         }
       }
@@ -181,6 +187,7 @@ export default function HeroOrbit({ onAddWithBagDrop }: HeroOrbitProps) {
       if (best !== frontIdxRef.current) {
         frontIdxRef.current = best;
         setFrontIdx(best);
+        setInspectedIdx(null);
         setNameAnimKey((k) => k + 1);
       }
     }
@@ -294,19 +301,32 @@ export default function HeroOrbit({ onAddWithBagDrop }: HeroOrbitProps) {
       >
         <div className="orbit-ring" id="orbitRing" ref={ringRef} />
         <div id="orbitItems">
-          {ORBIT.map((p, i) => (
-            <div
-              key={p.id}
-              className="orbit-item"
-              data-orbit-idx={i}
-              ref={(el) => {
-                itemRefs.current[i] = el;
-              }}
-              aria-label={`Focus ${p.name}`}
-            >
-              <img src={p.img} alt={p.name} draggable={false} />
-            </div>
-          ))}
+          {ORBIT.map((p, i) => {
+            const isInspected = inspectedIdx === i && frontIdx === i;
+            return (
+              <div
+                key={p.id}
+                className={`orbit-item${isInspected ? " is-inspected" : ""}`}
+                data-orbit-idx={i}
+                ref={(el) => {
+                  itemRefs.current[i] = el;
+                }}
+                aria-label={`Focus ${p.name}`}
+              >
+                <img src={p.img} alt={p.name} draggable={false} />
+                {isInspected && (
+                  <a
+                    className="orbit-view-btn"
+                    href={`/products/${p.id}`}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onPointerUp={(e) => e.stopPropagation()}
+                  >
+                    View Details →
+                  </a>
+                )}
+              </div>
+            );
+          })}
         </div>
         <h1
           key={nameAnimKey}

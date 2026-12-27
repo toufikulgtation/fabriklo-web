@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  PRODUCTS,
+  SIZES,
   type BagItem,
   type CategoryFilter,
   type Size,
@@ -11,6 +13,7 @@ import CustomCursor from "./CustomCursor";
 import Preloader from "./Preloader";
 import HeroOrbit from "./HeroOrbit";
 import FitRoom from "./FitRoom";
+import UnzipStoreSection from "./UnzipStoreSection";
 import RailSection from "./RailSection";
 import ShopTheLook from "./ShopTheLook";
 import StepInside from "./StepInside";
@@ -57,9 +60,50 @@ export default function FabrikloHome() {
   });
 
   const toastTimerRef = useRef<number | null>(null);
+  const bagHydratedRef = useRef(false);
   const bagCountRef = useRef(0);
   const navBagCountRef = useRef<HTMLSpanElement | null>(null);
   bagCountRef.current = bag.reduce((sum, item) => sum + item.qty, 0);
+
+  // Hydrate persisted cart from localStorage after mount (SSR-safe)
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem("fabriklo_bag_v1");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const validIds = new Set(PRODUCTS.map((p) => p.id));
+          const validSizes = new Set<string>(SIZES);
+          const safeItems: BagItem[] = parsed.filter(
+            (it): it is BagItem =>
+              Boolean(it) &&
+              typeof it.id === "string" &&
+              validIds.has(it.id) &&
+              typeof it.size === "string" &&
+              validSizes.has(it.size) &&
+              typeof it.qty === "number" &&
+              it.qty >= 1 &&
+              it.qty <= 99
+          );
+          if (safeItems.length) setBag(safeItems);
+        }
+      }
+    } catch {
+      // Ignore storage errors (e.g. private mode / quota)
+    } finally {
+      bagHydratedRef.current = true;
+    }
+  }, []);
+
+  // Persist cart to localStorage on changes
+  useEffect(() => {
+    if (!bagHydratedRef.current) return;
+    try {
+      window.localStorage.setItem("fabriklo_bag_v1", JSON.stringify(bag));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [bag]);
 
   const showToast = useCallback((message: string, boldPrefix?: string) => {
     setToast({ message, boldPrefix, open: true });
@@ -258,7 +302,10 @@ export default function FabrikloHome() {
       <header id="siteHeader" className={scrolled ? "scrolled" : undefined}>
         <div className="wrap bar">
           <a className="brand" href="#top" aria-label="Fabriklo home">
-            <img src="/images/fabriklo-asset-091867.png" alt="Fabriklo logo" />
+            <img
+              src="/brand/fabriklo-navbar-logo.png"
+              alt="Fabriklo — It's you"
+            />
           </a>
           <nav className="main" aria-label="Main">
             <a href="#fit">Fit Room</a>
@@ -347,23 +394,6 @@ export default function FabrikloHome() {
       <main id="top">
         <HeroOrbit onAddWithBagDrop={handleAddWithBagDrop} />
 
-        <div className="band-wrap">
-          <div className="band" aria-hidden="true">
-            <div className="band-track" id="bandTrack">
-              {BAND_SEQUENCE.map((word, i) => (
-                <span key={i}>{word}</span>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <FitRoom
-          bagCount={shownCount}
-          onOpenBag={() => setBagOpen(true)}
-          onToast={showToast}
-          onAddBatchWithBagDrop={handleAddBatchWithBagDrop}
-        />
-
         <RailSection
           takenRail={takenRail}
           onMarkTaken={handleMarkRailTaken}
@@ -373,6 +403,20 @@ export default function FabrikloHome() {
           closeSignal={closeViewerSignal}
         />
 
+        <FitRoom
+          bagCount={shownCount}
+          onOpenBag={() => setBagOpen(true)}
+          onToast={showToast}
+          onAddBatchWithBagDrop={handleAddBatchWithBagDrop}
+        />
+
+        <UnzipStoreSection
+          onAddWithBagDrop={handleAddWithBagDrop}
+          onToast={showToast}
+        />
+
+
+
         <StitchDivider d="M0,30 C200,-10 400,70 600,30 C800,-10 1000,70 1200,30" />
 
         <ShopTheLook
@@ -381,7 +425,7 @@ export default function FabrikloHome() {
           onAddBatchWithBagDrop={handleAddBatchWithBagDrop}
         />
 
-        <StepInside onAddWithBagDrop={handleAddWithBagDrop} />
+        {/* <StepInside onAddWithBagDrop={handleAddWithBagDrop} /> */}
 
         <CategoriesSection onSelectCategory={filterAndScroll} />
 

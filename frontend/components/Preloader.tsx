@@ -4,11 +4,11 @@ import { useEffect, useState } from "react";
 import { prefersReducedMotion } from "@/lib/bag-choreography";
 
 const SLICE_OFFSETS = [
-  [-70, -40, -14],
-  [80, -30, 10],
-  [-90, 10, 8],
-  [70, 30, -8],
-  [-50, 70, 12],
+  [-320, -180, -34],
+  [340, -140, 28],
+  [-380, 40, 22],
+  [320, 160, -26],
+  [-240, 240, 32],
 ] as const;
 
 export default function Preloader() {

@@ -12,12 +12,12 @@ interface CategoriesSectionProps {
   onSelectCategory: (filter: CategoryFilter) => void;
 }
 
-/* One brand colour door per category — solid blocks, no gradients. */
+/* Refined warm-neutral tones matching the main cream canvas (subtle elevation per door). */
 const DOOR_TONES = [
-  { bg: "var(--red)", ink: "#fff", chip: "rgba(255,255,255,.18)" },
-  { bg: "var(--navy)", ink: "#fff", chip: "rgba(255,255,255,.16)" },
-  { bg: "var(--mint)", ink: "var(--navy)", chip: "rgba(23,21,68,.14)" },
-  { bg: "var(--green)", ink: "#fff", chip: "rgba(255,255,255,.18)" },
+  { bg: "var(--paper)", ink: "var(--navy)", chip: "rgba(23,21,68,.08)" },
+  { bg: "var(--cream2)", ink: "var(--navy)", chip: "rgba(23,21,68,.08)" },
+  { bg: "#e8dec9", ink: "var(--navy)", chip: "rgba(23,21,68,.09)" },
+  { bg: "#e2d6be", ink: "var(--navy)", chip: "rgba(23,21,68,.09)" },
 ] as const;
 
 function pieceCount(filter: CategoryFilter): number {

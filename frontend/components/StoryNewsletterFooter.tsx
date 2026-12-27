@@ -16,11 +16,7 @@ export function StorySection() {
           <div data-reveal>
             <span className="label">06 — Our Story</span>
             <h2 className="display">
-              Stitched
-              <br />
-              <span className="outline">to be</span>
-              <br />
-              <em>you.</em>
+              It&apos;s <em>you.</em>
             </h2>
             <p className="lead">
               Look closely at our mark: five pieces of cloth, held together by a

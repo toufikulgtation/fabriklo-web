@@ -327,19 +327,17 @@ export default function FabrikloHome() {
                 <path d="m20 20-3.8-3.8" />
               </svg>
             </button>
-            <button
+            <a
               className="icon-btn"
               id="accountBtn"
               aria-label="Account"
-              onClick={() =>
-                showToast("Accounts arrive with the live store — this is the demo")
-              }
+              href="/account"
             >
               <svg viewBox="0 0 24 24">
                 <circle cx="12" cy="8" r="4" />
                 <path d="M4 21c1.6-3.6 4.6-5.4 8-5.4s6.4 1.8 8 5.4" />
               </svg>
-            </button>
+            </a>
             <button
               className="icon-btn"
               id="bagBtn"

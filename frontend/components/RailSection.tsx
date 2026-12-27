@@ -8,7 +8,7 @@ import {
   hangerSvgMarkup,
   unitMarkup,
 } from "@/lib/garment-geometry";
-import { isBagFlightBusy, prefersReducedMotion } from "@/lib/bag-choreography";
+import { prefersReducedMotion } from "@/lib/bag-choreography";
 import ThreeGarmentViewer from "./ThreeGarmentViewer";
 
 const EASE = "cubic-bezier(.22,1,.36,1)";
@@ -884,7 +884,7 @@ export default function RailSection({
 
   const handleDetailAdd = async () => {
     const p = RAIL[active];
-    if (bagBusyViewerRef.current || isBagFlightBusy()) return;
+    // queue handles busy flights; taken check below blocks re-adding same piece
     if (takenRail.has(p.id)) {
       onToast(
         "is already in your bag — hang it back to see the empty hanger",
@@ -894,6 +894,7 @@ export default function RailSection({
     }
 
     bagBusyViewerRef.current = true;
+    onMarkTaken(p.id); // optimistic so a queued second click cannot double-add
     try {
       const target = Math.round(angleRef.current / 360) * 360;
       if (!prefersReducedMotion() && Math.abs(angleRef.current - target) > 3) {

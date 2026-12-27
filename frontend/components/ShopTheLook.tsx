@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LOOKS, SIZES, byId, formatTaka, type Size } from "@/lib/catalog";
-import { isBagFlightBusy, prefersReducedMotion } from "@/lib/bag-choreography";
+import { prefersReducedMotion } from "@/lib/bag-choreography";
 
 interface ShopTheLookProps {
   resetSignal: number;
@@ -188,7 +188,8 @@ export default function ShopTheLook({
   };
 
   const handleAddPiece = async (i: number) => {
-    if (lookBusy || isBagFlightBusy() || lookTaken.has(i)) return;
+    if (lookTaken.has(i)) return; // queue handles busy flights
+    markTaken(i); // optimistic: blocks double-add of same piece while queued
     const pc = look.pieces[i];
     const p = byId(pc.id);
     const card = cardRefs.current[i];
@@ -221,7 +222,7 @@ export default function ShopTheLook({
   };
 
   const handleCompleteLook = async () => {
-    if (lookBusy || isBagFlightBusy()) return;
+    // queue handles busy flights; taken pieces are filtered below
     const remaining = look.pieces
       .map((pc, i) => ({ pc, i }))
       .filter(({ i }) => !lookTaken.has(i));
@@ -231,6 +232,7 @@ export default function ShopTheLook({
       return;
     }
 
+    remaining.forEach(({ i }) => markTaken(i));
     setLookBusy(true);
     try {
       const entries = remaining.map(({ pc, i }) => {

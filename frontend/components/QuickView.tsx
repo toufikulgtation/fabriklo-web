@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { SIZES, formatTaka, type Product, type Size } from "@/lib/catalog";
-import { isBagFlightBusy } from "@/lib/bag-choreography";
 
 interface QuickViewProps {
   product: Product | null;
@@ -63,7 +62,8 @@ export default function QuickView({
   if (!product) return null;
 
   const handleAdd = async () => {
-    if (adding || isBagFlightBusy()) return;
+    // No busy guard: runBagDrop queues flights, so a second add
+    // during the bag animation must queue instead of being dropped.
     if (!size) {
       setSizeError(true);
       onToast("Please pick a size (S–XL) before adding");
@@ -198,7 +198,7 @@ export default function QuickView({
             className="cta uz-qv-add"
             ref={addBtnRef}
             onClick={() => void handleAdd()}
-            disabled={adding}
+            aria-busy={adding}
           >
             <span ref={addLabelRef}>
               {size

@@ -181,8 +181,9 @@ async function runBagDropOnce(
       const qty = en.qty ?? 1;
       const product = byId(en.id);
 
-      if (src) {
-        const r = src.getBoundingClientRect();
+      const srcRect = src?.isConnected ? src.getBoundingClientRect() : null;
+      if (src && srcRect && srcRect.width > 0 && srcRect.height > 0) {
+        const r = srcRect;
         const clone = document.createElement("img");
         clone.src = product.img;
         clone.alt = "";

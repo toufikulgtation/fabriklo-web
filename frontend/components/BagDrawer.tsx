@@ -1,14 +1,15 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useRouter } from "next/navigation";
 import { byId, formatTaka, type BagItem, type Size } from "@/lib/catalog";
 
 interface BagDrawerProps {
   open: boolean;
   items: BagItem[];
   onClose: () => void;
-  onChangeQty: (id: string, size: Size, delta: number) => void;
-  onRemove: (id: string, size: Size) => void;
+  onChangeQty: (id: string, size: Size, delta: number, variantId?: string) => void;
+  onRemove: (id: string, size: Size, variantId?: string) => void;
   onCheckout: () => void;
 }
 
@@ -21,6 +22,7 @@ export default function BagDrawer({
   onCheckout,
 }: BagDrawerProps) {
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const router = useRouter();
 
   useEffect(() => {
     if (open) {
@@ -29,7 +31,7 @@ export default function BagDrawer({
   }, [open]);
 
   const total = items.reduce(
-    (sum, item) => sum + byId(item.id).price * item.qty,
+    (sum, item) => sum + (item.price ?? byId(item.id).price) * item.qty,
     0
   );
 
@@ -76,32 +78,32 @@ export default function BagDrawer({
             items.map((item) => {
               const p = byId(item.id);
               return (
-                <div className="bag-item" key={`${item.id}-${item.size}`}>
+                <div className="bag-item" key={`${item.id}-${item.variantId ?? item.colour ?? ""}-${item.size}`}>
                   <img src={p.img} alt={p.name} />
                   <div className="grow">
                     <b>{p.name}</b>
-                    <small>Size {item.size} · Demo price</small>
+                    <small>{item.colour ? `${item.colour} · ` : ""}Size {item.size}</small>
                     <div className="bag-qty">
                       <button
                         aria-label={`Decrease quantity of ${p.name}`}
-                        onClick={() => onChangeQty(item.id, item.size, -1)}
+                        onClick={() => onChangeQty(item.id, item.size, -1, item.variantId)}
                       >
                         −
                       </button>
                       <span>{item.qty}</span>
                       <button
                         aria-label={`Increase quantity of ${p.name}`}
-                        onClick={() => onChangeQty(item.id, item.size, 1)}
+                        onClick={() => onChangeQty(item.id, item.size, 1, item.variantId)}
                       >
                         +
                       </button>
                     </div>
                   </div>
-                  <span className="price">{formatTaka(p.price * item.qty)}</span>
+                  <span className="price">{formatTaka((item.price ?? p.price) * item.qty)}</span>
                   <button
                     className="remove"
                     aria-label={`Remove ${p.name}`}
-                    onClick={() => onRemove(item.id, item.size)}
+                    onClick={() => onRemove(item.id, item.size, item.variantId)}
                   >
                     ✕
                   </button>
@@ -116,7 +118,18 @@ export default function BagDrawer({
             <span>Total</span>
             <b id="bagTotal">{formatTaka(total)}</b>
           </div>
-          <button className="cta" id="checkoutBtn" onClick={onCheckout}>
+          <button
+            className="cta"
+            id="checkoutBtn"
+            onClick={() => {
+              if (items.length === 0) {
+                onCheckout();
+                return;
+              }
+              onClose();
+              router.push("/cart");
+            }}
+          >
             <span>Checkout</span>
           </button>
         </div>

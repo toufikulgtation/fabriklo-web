@@ -129,7 +129,7 @@ export default function StepInside({ onAddWithBagDrop }: StepInsideProps) {
                   <div className="si-label">
                     <div>
                       <h3>{p.name}</h3>
-                      <span className="si-price">{formatTaka(p.price)} · Demo price</span>
+                      <span className="si-price">{formatTaka(p.price)}</span>
                     </div>
                     <button
                       type="button"

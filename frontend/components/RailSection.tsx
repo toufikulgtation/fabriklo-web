@@ -1236,7 +1236,6 @@ export default function RailSection({
                   <span className="rail-price" id="detailPrice">
                     {formatTaka(currentProduct.price)}
                   </span>
-                  <span className="demo-tag">Demo</span>
                   <span className="detail-colour">
                     <span
                       className="swatch"

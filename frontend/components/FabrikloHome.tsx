@@ -2,8 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  PRODUCTS,
-  SIZES,
   type BagItem,
   type CategoryFilter,
   type Size,
@@ -28,6 +26,12 @@ import {
 import BagDrawer from "./BagDrawer";
 import SearchOverlay from "./SearchOverlay";
 import PaperBagOverlay from "./PaperBagOverlay";
+import { readBag, readCachedVariants, readPendingVariant } from "@/lib/store";
+import { fetchStockDetail } from "@/lib/stock";
+import { FEATURES } from "@/lib/feature-flags";
+import { useHomepageContent } from "@/lib/content";
+import { byId, variantPrice } from "@/lib/catalog";
+import { useProducts } from "@/lib/use-storefront";
 
 interface ToastState {
   message: string;
@@ -35,15 +39,13 @@ interface ToastState {
   open: boolean;
 }
 
-const BAND_WORDS = [
-  "Not for everyone",
-  "Always for you",
-  "It's you",
-  "Stitched in colour",
-];
-const BAND_SEQUENCE = [...BAND_WORDS, ...BAND_WORDS, ...BAND_WORDS, ...BAND_WORDS];
 
 export default function FabrikloHome() {
+  // /api/content (heroSlides + content) with hardcoded fallback defaults.
+  const { heroSlides, content } = useHomepageContent();
+  const { products: apiProducts } = useProducts();
+  const bandHalf = [...content.marqueeItems, ...content.marqueeItems];
+  const bandSequence = [...bandHalf, ...bandHalf];
   const [bag, setBag] = useState<BagItem[]>([]);
   const [heldBagCount, setHeldBagCount] = useState<number | null>(null);
   const [takenRail, setTakenRail] = useState<Set<string>>(() => new Set());
@@ -65,35 +67,17 @@ export default function FabrikloHome() {
   const navBagCountRef = useRef<HTMLSpanElement | null>(null);
   bagCountRef.current = bag.reduce((sum, item) => sum + item.qty, 0);
 
-  // Hydrate persisted cart from localStorage after mount (SSR-safe)
+  // Hydrate persisted cart from localStorage after mount (SSR-safe).
+  // readBag preserves variantId/colour/price snapshot.
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem("fabriklo_bag_v1");
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          const validIds = new Set(PRODUCTS.map((p) => p.id));
-          const validSizes = new Set<string>(SIZES);
-          const safeItems: BagItem[] = parsed.filter(
-            (it): it is BagItem =>
-              Boolean(it) &&
-              typeof it.id === "string" &&
-              validIds.has(it.id) &&
-              typeof it.size === "string" &&
-              validSizes.has(it.size) &&
-              typeof it.qty === "number" &&
-              it.qty >= 1 &&
-              it.qty <= 99
-          );
-          if (safeItems.length) setBag(safeItems);
-        }
-      }
-    } catch {
-      // Ignore storage errors (e.g. private mode / quota)
-    } finally {
-      bagHydratedRef.current = true;
-    }
+    const items = readBag();
+    if (items.length) setBag(items);
+    bagHydratedRef.current = true;
   }, []);
+  // Cache backend variants so homepage adds carry variantId + price.
+  useEffect(() => {
+    if (apiProducts.length) fetchStockDetail(apiProducts.map((p) => p.id)).catch(() => {});
+  }, [apiProducts]);
 
   // Persist cart to localStorage on changes
   useEffect(() => {
@@ -115,22 +99,32 @@ export default function FabrikloHome() {
 
   // Merged quantity bag update (no duplicate line items!)
   const commitBagItem = useCallback((id: string, size: Size, qty: number) => {
+    const cached = readCachedVariants()[id] ?? [];
+    const pending = readPendingVariant(id);
+    const variant = cached.find((v) => v.id === pending && v.size === size) ?? cached.find((v) => v.size === size);
+    const colour = variant?.colour;
+    const price = variantPrice(variant, byId(id).price);
     setBag((prev) => {
-      const idx = prev.findIndex((item) => item.id === id && item.size === size);
+      const idx = prev.findIndex((item) => item.id === id && item.size === size &&
+        (item.variantId ?? "") === (variant?.id ?? ""));
       if (idx >= 0) {
         return prev.map((item, i) =>
-          i === idx ? { ...item, qty: Math.min(99, item.qty + qty) } : item
+          i === idx ? { ...item, qty: Math.min(99, item.qty + qty), price } : item
         );
       }
-      return [...prev, { id, size, qty }];
+      return [...prev, {
+        id, size, qty, price,
+        ...(variant ? { variantId: variant.id } : {}),
+        ...(colour ? { colour } : { colour: byId(id).colourName }),
+      }];
     });
   }, []);
 
-  const changeBagQty = useCallback((id: string, size: Size, delta: number) => {
+  const changeBagQty = useCallback((id: string, size: Size, delta: number, variantId?: string) => {
     setBag((prev) =>
       prev
         .map((item) =>
-          item.id === id && item.size === size
+          item.id === id && item.size === size && (item.variantId ?? "") === (variantId ?? "")
             ? { ...item, qty: item.qty + delta }
             : item
         )
@@ -139,9 +133,9 @@ export default function FabrikloHome() {
   }, []);
 
   const removeBagItem = useCallback(
-    (id: string, size: Size) => {
+    (id: string, size: Size, variantId?: string) => {
       setBag((prev) =>
-        prev.filter((item) => !(item.id === id && item.size === size))
+        prev.filter((item) => !(item.id === id && item.size === size && (item.variantId ?? "") === (variantId ?? "")))
       );
       showToast("Removed from bag");
     },
@@ -308,12 +302,11 @@ export default function FabrikloHome() {
             />
           </a>
           <nav className="main" aria-label="Main">
-            <a href="#fit">Fit Room</a>
-            <a href="#rail">The Rail</a>
-            <a href="#look">Shop the Look</a>
-            <a href="#categories">Categories</a>
-            <a href="#shop">Shop</a>
-            <a href="#story">Our Story</a>
+            <a href="/shop">Shop</a>
+            <a href="/categories">Categories</a>
+            <a href="/fit-room">Fit Room</a>
+            <a href="/lookbook">Lookbook</a>
+            <a href="/about">About</a>
           </nav>
           <div className="bar-actions">
             <button
@@ -327,6 +320,15 @@ export default function FabrikloHome() {
                 <path d="m20 20-3.8-3.8" />
               </svg>
             </button>
+            <a
+              className="icon-btn"
+              aria-label="Wishlist"
+              href="/wishlist"
+            >
+              <svg viewBox="0 0 24 24">
+                <path d="M12 20.5S4 15.5 4 9.8A4.4 4.4 0 0 1 12 7a4.4 4.4 0 0 1 8 2.8c0 5.7-8 10.7-8 10.7Z" />
+              </svg>
+            </a>
             <a
               className="icon-btn"
               id="accountBtn"
@@ -376,12 +378,11 @@ export default function FabrikloHome() {
         id="mobileMenu"
       >
         {[
-          ["#fit", "Fit Room"],
-          ["#rail", "The Rail"],
-          ["#look", "Shop the Look"],
-          ["#categories", "Categories"],
-          ["#shop", "Shop"],
-          ["#story", "Our Story"],
+          ["/shop", "Shop"],
+          ["/categories", "Categories"],
+          ["/fit-room", "Fit Room"],
+          ["/lookbook", "Lookbook"],
+          ["/about", "About"],
         ].map(([href, label]) => (
           <a key={href} href={href} onClick={() => setMenuOpen(false)}>
             {label} <span>→</span>
@@ -390,7 +391,21 @@ export default function FabrikloHome() {
       </div>
 
       <main id="top">
-        <HeroOrbit onAddWithBagDrop={handleAddWithBagDrop} />
+        <HeroOrbit
+          slides={heroSlides}
+          content={content}
+          onAddWithBagDrop={handleAddWithBagDrop}
+        />
+
+        <div className="band-wrap" aria-hidden="true">
+          <div className="band">
+            <div className="band-track">
+              {bandSequence.map((word, i) => (
+                <span key={`${word}-${i}`}>{word}</span>
+              ))}
+            </div>
+          </div>
+        </div>
 
         <RailSection
           takenRail={takenRail}
@@ -408,26 +423,42 @@ export default function FabrikloHome() {
           onAddBatchWithBagDrop={handleAddBatchWithBagDrop}
         />
 
-        <UnzipStoreSection
-          onAddWithBagDrop={handleAddWithBagDrop}
-          onToast={showToast}
-        />
+        <section className="fr-home-cta">
+          <div className="wrap">
+            <div>
+              <h2>Want the full Fit Room?</h2>
+              <p>Style a complete outfit on its own page — model, pieces, full-fit price.</p>
+            </div>
+            <a href="/fit-room">Open Fit Room →</a>
+          </div>
+        </section>
+
+        {FEATURES.threeDOutlet && (
+          <UnzipStoreSection
+            onAddWithBagDrop={handleAddWithBagDrop}
+            onToast={showToast}
+          />
+        )}
 
 
 
         <StitchDivider d="M0,30 C200,-10 400,70 600,30 C800,-10 1000,70 1200,30" />
 
-        <ShopTheLook
-          resetSignal={restockSignal}
-          onToast={showToast}
-          onAddBatchWithBagDrop={handleAddBatchWithBagDrop}
-        />
+        {FEATURES.shopTheLook && (
+          <ShopTheLook
+            resetSignal={restockSignal}
+            onToast={showToast}
+            onAddBatchWithBagDrop={handleAddBatchWithBagDrop}
+          />
+        )}
 
-        {/* <StepInside onAddWithBagDrop={handleAddWithBagDrop} /> */}
+        {FEATURES.threeDOutlet && (
+          <StepInside onAddWithBagDrop={handleAddWithBagDrop} />
+        )}
 
-        <CategoriesSection onSelectCategory={filterAndScroll} />
+        <CategoriesSection onSelectCategory={filterAndScroll} content={content.categories} />
 
-        <LookbookSection />
+        <LookbookSection content={content.lookbook} />
 
         <StitchDivider d="M0,30 C200,70 400,-10 600,30 C800,70 1000,-10 1200,30" />
 
@@ -437,12 +468,12 @@ export default function FabrikloHome() {
           onQuickAddWithBagDrop={handleAddWithBagDrop}
         />
 
-        <StorySection />
+        <StorySection content={content.story} />
 
-        <NewsletterSection onToast={showToast} />
+        <NewsletterSection onToast={showToast} content={content.newsletter} />
       </main>
 
-      <Footer onFilterShop={filterAndScroll} onToast={showToast} />
+      <Footer onFilterShop={filterAndScroll} onToast={showToast} content={content.footer} />
 
       <BagDrawer
         open={bagOpen}
@@ -451,11 +482,7 @@ export default function FabrikloHome() {
         onChangeQty={changeBagQty}
         onRemove={removeBagItem}
         onCheckout={() =>
-          showToast(
-            bag.length
-              ? "Demo checkout — connect a store to go live"
-              : "Your bag is empty — add a piece first"
-          )
+          showToast("Your bag is empty — add a piece first")
         }
       />
 

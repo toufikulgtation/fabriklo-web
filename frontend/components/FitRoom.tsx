@@ -506,7 +506,7 @@ export default function FitRoom({
             </span>
             <div>
               <b>{selectedProduct.name}</b>
-              <small>{formatTaka(selectedProduct.price)} · Demo</small>
+              <small>{formatTaka(selectedProduct.price)}</small>
             </div>
           </div>
 

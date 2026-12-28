@@ -1,11 +1,22 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ORBIT, SIZES, formatTaka, type Size } from "@/lib/catalog";
+import Link from "next/link";
+import { SIZES, formatTaka, type Size } from "@/lib/catalog";
+import {
+  DEFAULT_CONTENT,
+  DEFAULT_HERO_SLIDES,
+  DEFAULT_HERO_TAGLINE,
+  type HeroSlide,
+  type HomepageContent,
+} from "@/lib/content";
 import { prefersReducedMotion } from "@/lib/bag-choreography";
 import HeroFabricWave from "./HeroFabricWave";
 
 interface HeroOrbitProps {
+  /** Active hero slides from /api/content; defaults to the 6 orbit garments. */
+  slides?: HeroSlide[];
+  content?: HomepageContent;
   onAddWithBagDrop: (opts: {
     id: string;
     size: Size;
@@ -15,9 +26,14 @@ interface HeroOrbitProps {
   }) => Promise<boolean>;
 }
 
-const STEP = (Math.PI * 2) / ORBIT.length;
-
-export default function HeroOrbit({ onAddWithBagDrop }: HeroOrbitProps) {
+export default function HeroOrbit({
+  slides: slidesProp,
+  content = DEFAULT_CONTENT,
+  onAddWithBagDrop,
+}: HeroOrbitProps) {
+  const slides = slidesProp?.length ? slidesProp : DEFAULT_HERO_SLIDES;
+  const count = slides.length;
+  const STEP = (Math.PI * 2) / count;
   const heroRef = useRef<HTMLElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const ringRef = useRef<HTMLDivElement | null>(null);
@@ -75,8 +91,8 @@ export default function HeroOrbit({ onAddWithBagDrop }: HeroOrbitProps) {
 
     const goTo = (i: number) => {
       const cur = -rotation / STEP;
-      let delta = (((i - cur) % ORBIT.length) + ORBIT.length) % ORBIT.length;
-      if (delta > ORBIT.length / 2) delta -= ORBIT.length;
+      let delta = (((i - cur) % count) + count) % count;
+      if (delta > count / 2) delta -= count;
       targetRot = rotation - delta * STEP;
       lastInteract = performance.now();
       ensureLoop();
@@ -87,6 +103,8 @@ export default function HeroOrbit({ onAddWithBagDrop }: HeroOrbitProps) {
     };
 
     const onPointerDown = (e: PointerEvent) => {
+      // Let the View Details link receive native click/navigation without pointer capture
+      if ((e.target as Element | null)?.closest(".orbit-view-btn")) return;
       if (e.pointerType === "mouse") e.preventDefault();
       window.getSelection()?.removeAllRanges();
       // Allow direct clicks on side garments without breaking drag
@@ -166,7 +184,7 @@ export default function HeroOrbit({ onAddWithBagDrop }: HeroOrbitProps) {
     function renderPositions() {
       let best = 0;
       let bestDepth = -1;
-      for (let i = 0; i < ORBIT.length; i++) {
+      for (let i = 0; i < count; i++) {
         const el = itemRefs.current[i];
         if (!el) continue;
         const a = i * STEP + rotation;
@@ -252,14 +270,34 @@ export default function HeroOrbit({ onAddWithBagDrop }: HeroOrbitProps) {
       stage.removeEventListener("pointercancel", endDrag);
       if (addTimerRef.current) window.clearTimeout(addTimerRef.current);
     };
-  }, []);
+    // Rebuild orbit geometry when the slide set changes (API load).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [count]);
 
-  const activeProduct = ORBIT[frontIdx];
+  const activeSlide = slides[Math.min(frontIdx, count - 1)];
+  const ctaLabel = activeSlide.ctaText ?? "Add to Bag";
+
+  // Product name: rises in under the active dress, holds, then fades away slowly
+  useEffect(() => {
+    const el = document.getElementById("heroName");
+    if (!el || prefersReducedMotion()) return;
+    const anim = el.animate(
+      [
+        { opacity: 0, transform: "translate(-50%, 22px)" },
+        { opacity: 1, transform: "translate(-50%, 0)", offset: 0.16 },
+        { opacity: 1, transform: "translate(-50%, 0)", offset: 0.62 },
+        { opacity: 0.14, transform: "translate(-50%, -8px)" },
+      ],
+      { duration: 3400, easing: "cubic-bezier(.22,1,.36,1)", fill: "forwards" }
+    );
+    return () => anim.cancel();
+  }, [frontIdx, nameAnimKey]);
 
   const handleHeroAdd = async () => {
+    if (!activeSlide.productId) return;
     const imgEl = itemRefs.current[frontIdx]?.querySelector("img") ?? null;
     const ok = await onAddWithBagDrop({
-      id: activeProduct.id,
+      id: activeSlide.productId,
       size,
       sourceEl: imgEl,
       button: addBtnRef.current,
@@ -269,7 +307,7 @@ export default function HeroOrbit({ onAddWithBagDrop }: HeroOrbitProps) {
       if (addTimerRef.current) window.clearTimeout(addTimerRef.current);
       addTimerRef.current = window.setTimeout(() => {
         addBtnRef.current?.classList.remove("is-done");
-        if (addLabelRef.current) addLabelRef.current.textContent = "Add to Bag";
+        if (addLabelRef.current) addLabelRef.current.textContent = ctaLabel;
       }, 1500);
     }
   };
@@ -277,183 +315,224 @@ export default function HeroOrbit({ onAddWithBagDrop }: HeroOrbitProps) {
   return (
     <section className="hero" id="hero" ref={heroRef}>
       <HeroFabricWave hostRef={heroRef} />
-        <div className="hero-ghost" aria-hidden="true">
-          <img
-            src="/brand/fabriklo-wordmark-outline.png"
-            alt=""
-            draggable={false}
-          />
+      <img
+        className="hero-ghost"
+        src="/brand/fabriklo-wordmark.png"
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        style={{
+          width: "min(78vw, 1180px)",
+          maxWidth: "none",
+          height: "auto",
+          opacity: 0.16,
+          left: "50%",
+          top: "14%",
+          transform: "translateX(-50%)",
+        }}
+      />
+      <div className="wrap hero-top">
+        <div className="label">
+          {content.heroKicker === DEFAULT_CONTENT.heroKicker ? (
+            <>
+              New Season <b>·</b> Drop 01
+              <br />
+              <span style={{ letterSpacing: ".22em" }}>Stitched in colour</span>
+            </>
+          ) : (
+            content.heroKicker
+          )}
         </div>
-        <div className="wrap hero-top">
-          <div className="label">
-            New Season <b>·</b> Drop 01
-            <br />
-            <span style={{ letterSpacing: ".22em" }}>Stitched in colour</span>
-          </div>
-          <p className="hero-tag">
-            Not for everyone.
-            <br />
-            <em>Always for you!</em>
-          </p>
-        </div>
+        <p className="hero-tag">
+          {content.heroTagline === DEFAULT_HERO_TAGLINE ? (
+            <>
+              We are not for all,
+              <br />
+              <em>but we are for you.</em>
+            </>
+          ) : (
+            content.heroTagline
+          )}
+        </p>
+      </div>
 
-        <div
-          className="orbit-stage"
-          id="orbitStage"
-          ref={stageRef}
-          aria-label="Drag to spin the collection"
-        >
-          <div className="orbit-ring" id="orbitRing" ref={ringRef} />
-          <div id="orbitItems">
-            {ORBIT.map((p, i) => {
-              const isInspected = inspectedIdx === i && frontIdx === i;
-              return (
-                <div
-                  key={p.id}
-                  className={`orbit-item${isInspected ? " is-inspected" : ""}`}
-                  data-orbit-idx={i}
-                  ref={(el) => {
-                    itemRefs.current[i] = el;
-                  }}
-                  aria-label={`Focus ${p.name}`}
-                >
-                  <img src={p.img} alt={p.name} draggable={false} />
-                  {isInspected && (
-                    <a
-                      className="orbit-view-btn"
-                      href={`/products/${p.id}`}
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onPointerUp={(e) => e.stopPropagation()}
-                    >
-                      View Details →
-                    </a>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-          <h1
-            key={nameAnimKey}
-            className="hero-name display pop"
-            id="heroName"
-            aria-live="polite"
-          >
-            {activeProduct.short.split("").map((ch, j) => (
-              <span
-                key={j}
-                style={{ ["--i" as string]: j } as React.CSSProperties}
-              >
-                {ch === " " ? "\u00A0" : ch}
-              </span>
-            ))}
-          </h1>
-        </div>
-
-        <div className="wrap hero-bottom">
-          <div className="hero-meta">
-            <span className="label">The Orbit Edit</span>
-            <p>
-              Six pieces, one ring. Spin the collection, stop on the one that
-              feels like you — then make it yours.
-            </p>
-            <div className="drag-hint">
-              <span>Drag</span>
-              <span className="track">
-                <i />
-              </span>
-              <span>to spin</span>
-            </div>
-          </div>
-
-          <div className="hero-nav">
-            <button
-              className="arrow-btn"
-              id="orbitPrev"
-              aria-label="Previous piece"
-              onClick={() =>
-                goToRef.current((frontIdx - 1 + ORBIT.length) % ORBIT.length)
-              }
-            >
-              <svg viewBox="0 0 24 24">
-                <path d="M19 12H5m6-7-7 7 7 7" />
-              </svg>
-            </button>
-            <div>
-              <div className="hero-index">
-                <span id="orbitIndex">
-                  {String(frontIdx + 1).padStart(2, "0")}
-                </span>{" "}
-                <small>/ {String(ORBIT.length).padStart(2, "0")}</small>
-              </div>
+      <div
+        className="orbit-stage"
+        id="orbitStage"
+        ref={stageRef}
+        aria-label="Drag to spin the collection"
+      >
+        <div className="orbit-ring" id="orbitRing" ref={ringRef} />
+        <div id="orbitItems">
+          {slides.map((p, i) => {
+            const isInspected = inspectedIdx === i && frontIdx === i;
+            return (
               <div
-                className="dots"
-                id="orbitDots"
-                style={{ marginTop: "8px" }}
+                key={p.id}
+                className={`orbit-item${isInspected ? " is-inspected" : ""}`}
+                data-orbit-idx={i}
+                ref={(el) => {
+                  itemRefs.current[i] = el;
+                }}
+                aria-label={`Focus ${p.title}`}
               >
-                {ORBIT.map((p, i) => (
-                  <i
-                    key={p.id}
-                    className={i === frontIdx ? "on" : undefined}
-                    onClick={() => goToRef.current(i)}
-                  />
-                ))}
+                <img
+                  src={p.image}
+                  alt={p.title}
+                  draggable={false}
+                  style={{ objectFit: "contain", objectPosition: "center" }}
+                />
+                {isInspected && (
+                  <Link
+                    className="orbit-view-btn"
+                    href={p.ctaUrl ?? `/products/${p.productId ?? p.id}`}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    View Details →
+                  </Link>
+                )}
               </div>
-            </div>
-            <button
-              className="arrow-btn"
-              id="orbitNext"
-              aria-label="Next piece"
-              onClick={() => goToRef.current((frontIdx + 1) % ORBIT.length)}
+            );
+          })}
+        </div>
+        <h1
+          key={nameAnimKey}
+          className="hero-name display pop"
+          id="heroName"
+          aria-live="polite"
+          style={{
+            bottom: "1.5%",
+            fontSize: "clamp(30px, 4.6vw, 68px)",
+            letterSpacing: ".1em",
+            lineHeight: 1,
+            zIndex: 130,
+            textShadow: "0 2px 18px rgba(247,242,233,.95), 0 0 42px rgba(247,242,233,.9)",
+          }}
+        >
+          {activeSlide.short.split("").map((ch, j) => (
+            <span
+              key={j}
+              style={{ ["--i" as string]: j } as React.CSSProperties}
             >
-              <svg viewBox="0 0 24 24">
-                <path d="M5 12h14m-6-7 7 7-7 7" />
-              </svg>
-            </button>
-          </div>
+              {ch === " " ? "\u00A0" : ch}
+            </span>
+          ))}
+        </h1>
+      </div>
 
-          <div className="buy-panel">
-            <div className="buy-row">
-              <div>
-                <div className="buy-name" id="buyName">
-                  {activeProduct.name}
-                </div>
-                <div className="buy-sub" id="buySub">
-                  {activeProduct.desc} · Demo price
-                </div>
-              </div>
-              <div className="buy-price" id="buyPrice">
-                {formatTaka(activeProduct.price)}
-              </div>
+      <div className="wrap hero-bottom">
+        <div className="hero-meta">
+          <span className="label">{content.heroMetaLabel}</span>
+          <p>{content.heroMetaText}</p>
+          <div className="drag-hint">
+            <span>Drag</span>
+            <span className="track">
+              <i />
+            </span>
+            <span>to spin</span>
+          </div>
+        </div>
+
+        <div className="hero-nav">
+          <button
+            className="arrow-btn"
+            id="orbitPrev"
+            aria-label="Previous piece"
+            onClick={() =>
+              goToRef.current((frontIdx - 1 + count) % count)
+            }
+          >
+            <svg viewBox="0 0 24 24">
+              <path d="M19 12H5m6-7-7 7 7 7" />
+            </svg>
+          </button>
+          <div>
+            <div className="hero-index">
+              <span id="orbitIndex">
+                {String(frontIdx + 1).padStart(2, "0")}
+              </span>{" "}
+              <small>/ {String(count).padStart(2, "0")}</small>
             </div>
             <div
-              className="sizes"
-              id="sizeRow"
-              role="group"
-              aria-label="Choose size"
+              className="dots"
+              id="orbitDots"
+              style={{ marginTop: "8px" }}
             >
-              {SIZES.map((s) => (
-                <button
-                  key={s}
-                  className={`size${size === s ? " sel" : ""}`}
-                  onClick={() => {
-                    setSize(s);
-                    interactRef.current();
-                  }}
-                >
-                  {s}
-                </button>
+              {slides.map((p, i) => (
+                <i
+                  key={p.id}
+                  className={i === frontIdx ? "on" : undefined}
+                  onClick={() => goToRef.current(i)}
+                />
               ))}
             </div>
+          </div>
+          <button
+            className="arrow-btn"
+            id="orbitNext"
+            aria-label="Next piece"
+            onClick={() => goToRef.current((frontIdx + 1) % count)}
+          >
+            <svg viewBox="0 0 24 24">
+              <path d="M5 12h14m-6-7 7 7-7 7" />
+            </svg>
+          </button>
+        </div>
+
+        <div className="buy-panel">
+          <div className="buy-row">
+            <div>
+              <div className="buy-name" id="buyName">
+                {activeSlide.title}
+              </div>
+              <div className="buy-sub" id="buySub">
+                {activeSlide.tagline}
+                
+              </div>
+            </div>
+            {activeSlide.price !== undefined && (
+              <div className="buy-price" id="buyPrice">
+                {formatTaka(activeSlide.price)}
+              </div>
+            )}
+          </div>
+          {activeSlide.productId && (
+          <div
+            className="sizes"
+            id="sizeRow"
+            role="group"
+            aria-label="Choose size"
+          >
+            {SIZES.map((s) => (
+              <button
+                key={s}
+                className={`size${size === s ? " sel" : ""}`}
+                onClick={() => {
+                  setSize(s);
+                  interactRef.current();
+                }}
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+          )}
+          {activeSlide.productId ? (
             <button
               className="cta"
               id="heroAdd"
               ref={addBtnRef}
               onClick={handleHeroAdd}
             >
-              <span ref={addLabelRef}>Add to Bag</span>
+              <span ref={addLabelRef}>{ctaLabel}</span>
             </button>
-          </div>
+          ) : (
+            <Link className="cta" id="heroAdd" href={activeSlide.ctaUrl ?? "/shop"}>
+              <span>{activeSlide.ctaText ?? "Shop Now"}</span>
+            </Link>
+          )}
         </div>
-    </section>
+      </div>
+    </section >
   );
 }

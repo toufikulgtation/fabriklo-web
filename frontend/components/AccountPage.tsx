@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { ApiError, authApi, cacheUser, clearCachedUser, type AuthUser } from "@/lib/auth";
 
 type Mode = "login" | "register" | "otp" | "forgot" | "done";
 type Errors = Record<string, string>;
@@ -25,13 +26,14 @@ export default function AccountPage() {
   const [notice, setNotice] = useState("");
   const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
 
+  const [busy, setBusy] = useState(false);
+  const [resetMode, setResetMode] = useState(false);
+  const [newPass, setNewPass] = useState("");
+
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem("fabriklo-user");
-      if (raw) setUser(JSON.parse(raw));
-      const q = new URLSearchParams(location.search).get("mode");
-      if (q === "register") setMode("register");
-    } catch {}
+    const q = new URLSearchParams(location.search).get("mode");
+    if (q === "register") setMode("register");
+    authApi.me().then(({ user: u }) => { cacheUser(u); setUser({ name: u.name, id: u.email ?? u.phone }); setMode("done"); }).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -40,23 +42,28 @@ export default function AccountPage() {
     return () => clearTimeout(t);
   }, [count]);
 
-  const save = (n: string, i: string) => {
-    const u = { name: n || "Fabriklo Member", id: i };
-    try { (remember ? localStorage : sessionStorage).setItem("fabriklo-user", JSON.stringify(u)); } catch {}
-    setUser(u); setMode("done");
-  };
+  const finish = (u: AuthUser) => { cacheUser(u); setUser({ name: u.name, id: u.email ?? u.phone }); setMode("done"); };
+  const fail = (e: unknown) => setErrors({ form: e instanceof Error ? e.message : "Something went wrong. Try again." });
 
-  const submitLogin = (e: React.FormEvent) => {
+  const submitLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     const er: Errors = {};
     if (!emailOk(id) && !phoneOk(id)) er.id = "Enter a valid email or Bangladeshi mobile number.";
     if (pass.length < 6) er.pass = "Password must be at least 6 characters.";
     setErrors(er);
     if (Object.keys(er).length) return;
-    save(id.split("@")[0].replace(/[._-]/g, " "), id);
+    setBusy(true);
+    try { finish((await authApi.login(id, pass)).user); }
+    catch (err) {
+      if (err instanceof ApiError && err.code === "UNVERIFIED" && err.phone) {
+        setPhone(err.phone); setResetMode(false); setMode("otp"); setCount(30);
+        setNotice("Verify your mobile number to finish signing in.");
+        authApi.resendOtp(err.phone).catch(() => {});
+      } else fail(err);
+    } finally { setBusy(false); }
   };
 
-  const submitRegister = (e: React.FormEvent) => {
+  const submitRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     const er: Errors = {};
     if (name.trim().length < 3) er.name = "Please enter your full name.";
@@ -67,14 +74,24 @@ export default function AccountPage() {
     if (!agree) er.agree = "Please accept the terms to continue.";
     setErrors(er);
     if (Object.keys(er).length) return;
-    setMode("otp"); setCount(30); setNotice("");
-    setTimeout(() => otpRefs.current[0]?.focus(), 80);
+    setBusy(true);
+    try {
+      await authApi.register({ name, phone, email, password: pass });
+      setResetMode(false); setMode("otp"); setCount(30); setNotice("");
+      setTimeout(() => otpRefs.current[0]?.focus(), 80);
+    } catch (err) { fail(err); } finally { setBusy(false); }
   };
 
-  const submitOtp = (e: React.FormEvent) => {
+  const submitOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     if (otp.join("").length < 6) { setErrors({ otp: "Enter the 6-digit code." }); return; }
-    setErrors({}); save(name, phone || email);
+    if (resetMode && newPass.length < 6) { setErrors({ otp: "New password must be at least 6 characters." }); return; }
+    setBusy(true); setErrors({});
+    try {
+      const r = resetMode ? await authApi.reset(phone, otp.join(""), newPass) : await authApi.verifyOtp(phone, otp.join(""));
+      finish(r.user);
+    } catch (err) { setErrors({ otp: err instanceof Error ? err.message : "Verification failed." }); }
+    finally { setBusy(false); }
   };
 
   const onOtp = (i: number, v: string) => {
@@ -133,11 +150,12 @@ export default function AccountPage() {
             <div className="acc-check" aria-hidden="true">✓</div>
             <p className="label">Welcome to Fabriklo</p>
             <h2 className="display">It&apos;s you, {user.name.split(" ")[0]}.</h2>
-            <p>Signed in as <b>{user.id}</b>. Your bag, fits and orders will live here when the live store opens.</p>
+            <p>Signed in as <b>{user.id}</b>. Your bag, fits and orders live in your dashboard.</p>
             <a className="acc-cta" href="/#shop">Start shopping →</a>
             <a className="acc-ghost" href="/#fit">Open the Fit Room</a>
-            <button className="acc-link" onClick={() => {
-              try { localStorage.removeItem("fabriklo-user"); sessionStorage.removeItem("fabriklo-user"); } catch {}
+            <a className="acc-ghost" href="/dashboard">My dashboard</a>
+            <button className="acc-link" onClick={async () => {
+              await authApi.logout().catch(() => {}); clearCachedUser();
               setUser(null); setMode("login"); setPass("");
             }}>Sign out</button>
           </div>
@@ -156,25 +174,29 @@ export default function AccountPage() {
             </div>
             {errors.otp && <em className="acc-err" role="alert">{errors.otp}</em>}
             {notice && <p className="acc-ok" role="status">{notice}</p>}
-            <button className="acc-cta" type="submit">Verify &amp; create account →</button>
+            {resetMode && field("New password", "newPass", passInput(newPass, setNewPass, "At least 6 characters", "new-password"))}
+            <button className="acc-cta" type="submit" disabled={busy}>{busy ? "Verifying…" : resetMode ? "Reset password →" : "Verify & create account →"}</button>
             <button type="button" className="acc-link" disabled={count > 0}
-              onClick={() => { setCount(30); setNotice("A new code was sent."); }}>
+              onClick={async () => { setCount(30); try { resetMode ? await authApi.forgot(phone) : await authApi.resendOtp(phone); setNotice("A new code was sent."); } catch (e) { setErrors({ otp: e instanceof Error ? e.message : "Could not send code." }); } }}>
               {count > 0 ? `Resend code in ${count}s` : "Resend code"}
             </button>
             <button type="button" className="acc-link" onClick={() => setMode("register")}>← Change details</button>
           </form>
         ) : mode === "forgot" ? (
-          <form className="acc-card" noValidate onSubmit={(e) => {
+          <form className="acc-card" noValidate onSubmit={async (e) => {
             e.preventDefault();
-            if (!emailOk(id) && !phoneOk(id)) { setErrors({ id: "Enter a valid email or mobile number." }); return; }
-            setErrors({}); setNotice(`Reset link sent to ${id}.`);
+            if (!phoneOk(id)) { setErrors({ id: "Enter your registered mobile number." }); return; }
+            setBusy(true);
+            try { await authApi.forgot(id); setPhone(id); setResetMode(true); setMode("otp"); setCount(30); setErrors({}); }
+            catch (err) { fail(err); } finally { setBusy(false); }
           }}>
             <p className="label">Forgot password</p>
             <h2 className="display">Reset it</h2>
-            {field("Email or mobile number", "id",
-              <input value={id} onChange={(e) => setId(e.target.value)} placeholder="you@example.com or 01712 345678" autoComplete="username" />)}
+            {field("Registered mobile number", "id",
+              <input value={id} onChange={(e) => setId(e.target.value)} placeholder="01712 345678" autoComplete="tel" inputMode="tel" />)}
+            {errors.form && <em className="acc-err" role="alert">{errors.form}</em>}
             {notice && <p className="acc-ok" role="status">{notice}</p>}
-            <button className="acc-cta" type="submit">Send reset link →</button>
+            <button className="acc-cta" type="submit" disabled={busy}>{busy ? "Sending code…" : "Send reset code →"}</button>
             <button type="button" className="acc-link" onClick={() => setMode("login")}>← Back to sign in</button>
           </form>
         ) : (
@@ -199,7 +221,8 @@ export default function AccountPage() {
                   </label>
                   <button type="button" className="acc-link" onClick={() => { setMode("forgot"); setNotice(""); }}>Forgot password?</button>
                 </div>
-                <button className="acc-cta" type="submit">Sign in →</button>
+                {errors.form && <em className="acc-err" role="alert">{errors.form}</em>}
+                <button className="acc-cta" type="submit" disabled={busy}>{busy ? "Signing in…" : "Sign in →"}</button>
               </form>
             ) : (
               <form onSubmit={submitRegister} noValidate>
@@ -218,15 +241,11 @@ export default function AccountPage() {
                   I agree to the Terms &amp; Privacy Policy
                 </label>
                 {errors.agree && <em className="acc-err" role="alert">{errors.agree}</em>}
-                <button className="acc-cta" type="submit">Send OTP &amp; continue →</button>
+                {errors.form && <em className="acc-err" role="alert">{errors.form}</em>}
+                <button className="acc-cta" type="submit" disabled={busy}>{busy ? "Sending code…" : "Send OTP & continue →"}</button>
               </form>
             )}
 
-            <div className="acc-or"><span>or continue with</span></div>
-            <div className="acc-social">
-              <button type="button" onClick={() => save("Fabriklo Member", "google-demo@fabriklo")}>Google</button>
-              <button type="button" onClick={() => save("Fabriklo Member", "facebook-demo@fabriklo")}>Facebook</button>
-            </div>
             <p className="acc-switch">
               {mode === "login" ? "New to Fabriklo? " : "Already have an account? "}
               <button type="button" className="acc-link"
@@ -236,7 +255,7 @@ export default function AccountPage() {
             </p>
           </div>
         )}
-        <footer className="acc-foot">© 2026 Fabriklo · GTATION — Not for everyone. Always for you!</footer>
+        <footer className="acc-foot">© 2026 Fabriklo — Not for everyone. Always for you!</footer>
       </section>
     </main>
   );

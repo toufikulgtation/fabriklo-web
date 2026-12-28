@@ -1,11 +1,9 @@
 import type { Metadata } from "next";
 import AccountPage from "@/components/AccountPage";
-
-export const metadata: Metadata = {
+import { pageMetadata } from "@/lib/seo";
+export const metadata: Metadata = pageMetadata({
   title: "Account — Fabriklo",
-  description: "Sign in or create your Fabriklo account. Not for everyone. Always for you!",
-};
-
-export default function Page() {
-  return <AccountPage />;
-}
+  description: "Sign in to your Fabriklo account.",
+  path: "/account",
+});
+export default function Page() { return <AccountPage />; }

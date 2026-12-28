@@ -50,6 +50,15 @@ export interface Product {
   fit?: GarmentFit;
   /** Optional path to a GLB 3D model in /public/models for true WebGL 3D view */
   glbUrl?: string;
+  /** Backend fields when the product came from the public products API. */
+  slug?: string;
+  comparePrice?: number | null;
+  stock?: number;
+  published?: boolean;
+  featured?: boolean;
+  sizes?: string[];
+  /** Original backend category label when it is not a known filter. */
+  categoryLabel?: string;
 }
 
 export interface LookPiece {
@@ -82,10 +91,39 @@ export interface LookbookItem {
   tile?: boolean;
 }
 
+export interface ProductVariant {
+  id: string;
+  productId?: string;
+  colour: string;
+  colourHex?: string | null;
+  size: Size;
+  sku?: string;
+  stock: number;
+  /** Variant price; null/undefined = inherit product price. */
+  price?: number | null;
+  comparePrice?: number | null;
+  effectivePrice?: number;
+  effectiveComparePrice?: number | null;
+  active?: boolean;
+}
+
 export interface BagItem {
   id: string;
   size: Size;
   qty: number;
+  /** Backend variant id when known (preferred by POST /api/orders). */
+  variantId?: string;
+  colour?: string;
+  /** Price snapshot (BDT) captured when the piece was bagged. */
+  price?: number;
+}
+
+/** Effective unit price for a variant, falling back to the product price. */
+export function variantPrice(v: ProductVariant | null | undefined, fallback: number): number {
+  if (!v) return fallback;
+  if (typeof v.effectivePrice === "number") return v.effectivePrice;
+  if (typeof v.price === "number") return v.price;
+  return fallback;
 }
 
 export const PRODUCTS: readonly Product[] = [
@@ -234,12 +272,38 @@ export const PRODUCTS: readonly Product[] = [
 
 const PRODUCT_MAP = new Map<string, Product>(PRODUCTS.map((p) => [p.id, p]));
 
+/**
+ * Register backend products so byId() (bag, cart, checkout, orders,
+ * wishlist) resolves admin-created ids too. Seeded objects are updated
+ * in place so curated homepage sections referencing ORBIT/RAIL show the
+ * live name/price/image for matching ids.
+ */
+export function registerProducts(list: readonly Product[]): void {
+  for (const p of list) {
+    const existing = PRODUCT_MAP.get(p.id);
+    if (existing && existing !== p) {
+      Object.assign(existing, p, { fit: p.fit ?? existing.fit, glbUrl: p.glbUrl ?? existing.glbUrl });
+    } else {
+      PRODUCT_MAP.set(p.id, p);
+    }
+    if (p.slug && p.slug !== p.id) PRODUCT_MAP.set(p.slug, PRODUCT_MAP.get(p.id) as Product);
+  }
+}
+
+export function findProduct(id: string): Product | undefined {
+  return PRODUCT_MAP.get(id);
+}
+
 export function byId(id: string): Product {
   const found = PRODUCT_MAP.get(id);
-  if (!found) {
-    throw new Error(`Unknown product id: ${id}`);
-  }
-  return found;
+  if (found) return found;
+  // Unknown id (e.g. an admin product in a saved bag before the API
+  // list has loaded): render a neutral placeholder instead of crashing.
+  return {
+    id, name: "Fabriklo piece", short: "FABRIKLO", cat: "Tops", price: 0,
+    img: "/images/fabriklo-asset-091867.png", desc: "", colourName: "Fabriklo",
+    colourHex: "#171544",
+  };
 }
 
 export function formatTaka(amount: number): string {

@@ -5,6 +5,8 @@ export interface BagDropEntry {
   size?: Size;
   qty?: number;
   sourceEl: Element | null;
+  /** Actual clicked product image (admin products are not in the static catalog). */
+  imgSrc?: string;
   onDetach?: () => void;
 }
 
@@ -136,7 +138,7 @@ async function runBagDropOnce(
   const back = document.getElementById("bagBack");
   const front = document.getElementById("bagFront");
   const badge = document.getElementById("bagBadge");
-  const navBag = document.getElementById("bagBtn");
+  const navBag = document.getElementById("bagBtn") ?? document.querySelector('.pg-actions a[href="/cart"]');
 
   if (!flight || !back || !front || !badge || !navBag) {
     commitAll();
@@ -185,7 +187,7 @@ async function runBagDropOnce(
       if (src && srcRect && srcRect.width > 0 && srcRect.height > 0) {
         const r = srcRect;
         const clone = document.createElement("img");
-        clone.src = product.img;
+        clone.src = en.imgSrc || product.img;
         clone.alt = "";
         clone.className = "bag-drop-clone";
         clone.style.left = `${r.left}px`;

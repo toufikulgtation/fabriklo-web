@@ -4,12 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import {
   CATS,
   LOOKBOOK_ITEMS,
-  PRODUCTS,
   type CategoryFilter,
+  type Product,
 } from "@/lib/catalog";
+import { useProducts } from "@/lib/use-storefront";
+import { DEFAULT_CONTENT, type HomepageContent } from "@/lib/content";
 
 interface CategoriesSectionProps {
   onSelectCategory: (filter: CategoryFilter) => void;
+  content?: HomepageContent["categories"];
 }
 
 /* Refined warm-neutral tones matching the main cream canvas (subtle elevation per door). */
@@ -20,33 +23,41 @@ const DOOR_TONES = [
   { bg: "#e2d6be", ink: "var(--navy)", chip: "rgba(23,21,68,.09)" },
 ] as const;
 
-function pieceCount(filter: CategoryFilter): number {
-  if (filter === "All") return PRODUCTS.length;
+function pieceCount(products: Product[], filter: CategoryFilter): number {
+  if (filter === "All") return products.length;
   if (filter === "Bottoms")
-    return PRODUCTS.filter((p) => p.cat === "Bottoms" || p.cat === "Accessories")
+    return products.filter((p) => p.cat === "Bottoms" || p.cat === "Accessories")
       .length;
-  return PRODUCTS.filter((p) => p.cat === filter).length;
+  return products.filter((p) => p.cat === filter || p.categoryLabel === filter).length;
 }
 
-export function CategoriesSection({ onSelectCategory }: CategoriesSectionProps) {
+export function CategoriesSection({
+  onSelectCategory,
+  content = DEFAULT_CONTENT.categories,
+}: CategoriesSectionProps) {
   const [active, setActive] = useState(0);
+  const { products } = useProducts();
+  const doors = content.items.length ? content.items : CATS;
 
   return (
     <section className="cat-sec" id="categories">
       <div className="wrap">
         <div className="sec-head" data-reveal>
           <div>
-            <span className="label">03 — Categories</span>
+            <span className="label">{content.label}</span>
             <h2 className="display">
-              Pick your
-              <br />
-              <em>colour</em>
+              {content.heading === DEFAULT_CONTENT.categories.heading ? (
+                <>
+                  Pick your
+                  <br />
+                  <em>colour</em>
+                </>
+              ) : (
+                content.heading
+              )}
             </h2>
           </div>
-          <p>
-            Four moods, one stitch. Hover a door to peek inside — tap it and
-            the shop opens already filtered for you.
-          </p>
+          <p>{content.subtext}</p>
         </div>
 
         <div
@@ -54,12 +65,12 @@ export function CategoriesSection({ onSelectCategory }: CategoriesSectionProps) 
           data-reveal
           onMouseLeave={() => setActive(0)}
         >
-          {CATS.map((c, i) => {
+          {doors.map((c, i) => {
             const tone = DOOR_TONES[i % DOOR_TONES.length];
             const isActive = active === i;
             return (
               <button
-                key={c.name}
+                key={`${c.name}-${i}`}
                 type="button"
                 className={`cat-door${isActive ? " is-open" : ""}`}
                 style={
@@ -69,7 +80,7 @@ export function CategoriesSection({ onSelectCategory }: CategoriesSectionProps) 
                     "--door-chip": tone.chip,
                   } as React.CSSProperties
                 }
-                aria-label={`Shop ${c.name} — ${pieceCount(c.filter)} pieces`}
+                aria-label={`Shop ${c.name} — ${pieceCount(products, c.filter as CategoryFilter)} pieces`}
                 aria-expanded={isActive}
                 onMouseEnter={() => setActive(i)}
                 onFocus={() => setActive(i)}
@@ -80,7 +91,7 @@ export function CategoriesSection({ onSelectCategory }: CategoriesSectionProps) 
                     setActive(i);
                     return;
                   }
-                  onSelectCategory(c.filter);
+                  onSelectCategory(c.filter as CategoryFilter);
                 }}
               >
                 <span className="cat-door-stitch" aria-hidden="true" />
@@ -89,12 +100,12 @@ export function CategoriesSection({ onSelectCategory }: CategoriesSectionProps) 
                     {String(i + 1).padStart(2, "0")}
                   </span>
                   <span className="cat-door-count">
-                    {pieceCount(c.filter)} pieces
+                    {pieceCount(products, c.filter as CategoryFilter)} pieces
                   </span>
                 </span>
 
                 <span className="cat-door-img" aria-hidden="true">
-                  <img src={c.img} alt="" draggable={false} />
+                  <img src={c.img} alt="" draggable={false} style={{ objectFit: "contain", objectPosition: "center" }} />
                 </span>
 
                 <span className="cat-door-name display" aria-hidden="true">
@@ -121,7 +132,12 @@ export function CategoriesSection({ onSelectCategory }: CategoriesSectionProps) 
   );
 }
 
-export function LookbookSection() {
+export function LookbookSection({
+  content = DEFAULT_CONTENT.lookbook,
+}: {
+  content?: HomepageContent["lookbook"];
+} = {}) {
+  const frames = content.items.length ? content.items : LOOKBOOK_ITEMS;
   const vpRef = useRef<HTMLDivElement | null>(null);
   const progRef = useRef<HTMLElement | null>(null);
   const ghostRef = useRef<HTMLDivElement | null>(null);
@@ -254,20 +270,23 @@ export function LookbookSection() {
   return (
     <section className="book-sec" id="lookbook">
       <div className="book-ghost display" ref={ghostRef} aria-hidden="true">
-        STREET
+        {content.ghost}
       </div>
 
       <div className="wrap sec-head" data-reveal style={{ marginBottom: "30px" }}>
         <div>
-          <span className="label">04 — Lookbook</span>
+          <span className="label">{content.label}</span>
           <h2 className="display">
-            On the <em>street</em>
+            {content.heading === DEFAULT_CONTENT.lookbook.heading ? (
+              <>
+                On the <em>street</em>
+              </>
+            ) : (
+              content.heading
+            )}
           </h2>
         </div>
-        <p>
-          Drag sideways — it glides. This is how the drop lives outside the
-          studio.
-        </p>
+        <p>{content.subtext}</p>
       </div>
 
       <div
@@ -277,9 +296,9 @@ export function LookbookSection() {
         data-reveal
       >
         <div className="book-track" id="bookTrack">
-          {LOOKBOOK_ITEMS.map((it, i) => (
+          {frames.map((it, i) => (
             <figure
-              key={it.cap}
+              key={`${it.cap}-${i}`}
               className={`book-item${it.tile ? " tile" : ""} book-v${i % 4}`}
             >
               <span className="book-imgwrap">
@@ -290,17 +309,26 @@ export function LookbookSection() {
                   {String(i + 1).padStart(2, "0")}
                 </span>
                 {it.cap}
+                {"caption" in it && it.caption && it.caption !== it.cap
+                  ? ` — ${it.caption}`
+                  : ""}
               </figcaption>
             </figure>
           ))}
 
           <div className="book-end" aria-hidden="true">
             <span className="display">
-              Your
-              <br />
-              street
-              <br />
-              next
+              {content.endText === DEFAULT_CONTENT.lookbook.endText ? (
+                <>
+                  Your
+                  <br />
+                  street
+                  <br />
+                  next
+                </>
+              ) : (
+                content.endText
+              )}
             </span>
             <small>Tag @fabriklo to be featured</small>
           </div>
@@ -318,7 +346,7 @@ export function LookbookSection() {
           <i id="bookProgress" ref={progRef} />
         </div>
         <span className="book-count">
-          {String(LOOKBOOK_ITEMS.length).padStart(2, "0")} frames
+          {String(frames.length).padStart(2, "0")} frames
         </span>
       </div>
     </section>

@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { SIZES, formatTaka, type Product, type Size } from "@/lib/catalog";
+import Link from "next/link";
+import { formatTaka, variantPrice, type Product, type ProductVariant, type Size } from "@/lib/catalog";
+import { fetchProductVariants } from "@/lib/stock";
+import { cacheVariants } from "@/lib/store";
+import VariantPicker, { findVariant } from "./VariantPicker";
+import { setPendingVariant } from "@/lib/store";
+import Image from "next/image";
 
 interface QuickViewProps {
   product: Product | null;
@@ -24,6 +30,8 @@ export default function QuickView({
   onToast,
 }: QuickViewProps) {
   const [size, setSize] = useState<Size | null>(null);
+  const [variants, setVariants] = useState<ProductVariant[]>([]);
+  const [colour, setColour] = useState("");
   const [qty, setQty] = useState(1);
   const [sizeError, setSizeError] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -37,6 +45,11 @@ export default function QuickView({
   useEffect(() => {
     if (!product) return;
     setSize(null);
+    setColour(product.colourName);
+    setVariants([]);
+    fetchProductVariants(product.id).then((list) => {
+      if (list?.length) { setVariants(list); cacheVariants({ [product.id]: list }); }
+    }).catch(() => {});
     setQty(1);
     setSizeError(false);
     setAdding(false);
@@ -61,9 +74,17 @@ export default function QuickView({
 
   if (!product) return null;
 
+  const variant = size ? findVariant(variants, colour, size) : undefined;
+  const unitPrice = variantPrice(variant, product.price);
+  const soldOut = Boolean(size) && variants.length > 0 && (!variant || variant.stock === 0);
+
   const handleAdd = async () => {
     // No busy guard: runBagDrop queues flights, so a second add
     // during the bag animation must queue instead of being dropped.
+    if (soldOut) {
+      onToast(`Sold out in ${colour} · ${size} — pick another size or colour`);
+      return;
+    }
     if (!size) {
       setSizeError(true);
       onToast("Please pick a size (S–XL) before adding");
@@ -81,7 +102,7 @@ export default function QuickView({
         labelEl: addLabelRef.current,
       });
       if (ok) {
-        onToast(`· Size ${size} × ${qty} added to bag`, product.name);
+        onToast(`· ${colour} · Size ${size} × ${qty} added to bag`, product.name);
         window.setTimeout(() => {
           onClose();
         }, 280);
@@ -118,10 +139,11 @@ export default function QuickView({
         </button>
 
         <div className="uz-qv-media">
-          <img
+          <Image
             ref={imgRef}
             src={product.img}
             alt={product.name}
+            width={720} height={720} sizes="(max-width:640px) 90vw, 420px"
             draggable={false}
           />
           <span className="uz-qv-cat">{product.cat}</span>
@@ -131,17 +153,17 @@ export default function QuickView({
           <div className="uz-qv-colour">
             <span
               className="uz-qv-swatch"
-              style={{ background: product.colourHex }}
+              style={{ background: variant?.colourHex ?? product.colourHex }}
               aria-hidden="true"
             />
-            <span>{product.colourName}</span>
+            <span>{colour || product.colourName}</span>
           </div>
 
           <h3 className="display" id="uzQvTitle">
             {product.name}
           </h3>
           <p className="uz-qv-desc">{product.desc}</p>
-          <div className="uz-qv-price">{formatTaka(product.price)}</div>
+          <div className="uz-qv-price">{formatTaka(unitPrice)}</div>
 
           <div className="uz-qv-field">
             <div className="uz-qv-label-row">
@@ -152,24 +174,14 @@ export default function QuickView({
                 </span>
               )}
             </div>
-            <div className="uz-qv-sizes" role="group" aria-label="Choose size">
-              {SIZES.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  aria-pressed={size === s}
-                  className={`uz-qv-size${size === s ? " sel" : ""}${
-                    sizeError && !size ? " needs-pick" : ""
-                  }`}
-                  onClick={() => {
-                    setSize(s);
-                    setSizeError(false);
-                  }}
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
+            <VariantPicker variants={variants} colour={colour || product.colourName}
+              size={size ?? "M"} fallbackColour={product.colourName} fallbackHex={product.colourHex}
+              onColour={(c) => { setColour(c);
+                const v = size ? findVariant(variants, c, size) : undefined;
+                if (v) setPendingVariant(product.id, v.id); }}
+              onSize={(s2) => { setSize(s2); setSizeError(false);
+                const v = findVariant(variants, colour, s2);
+                if (v) setPendingVariant(product.id, v.id); }} />
           </div>
 
           <div className="uz-qv-field">
@@ -186,7 +198,7 @@ export default function QuickView({
               <button
                 type="button"
                 aria-label="Increase quantity"
-                onClick={() => setQty((q) => Math.min(10, q + 1))}
+                onClick={() => setQty((q) => Math.min(10, variant?.stock ?? 10, q + 1))}
               >
                 +
               </button>
@@ -201,11 +213,19 @@ export default function QuickView({
             aria-busy={adding}
           >
             <span ref={addLabelRef}>
-              {size
-                ? `Add to Bag · ${formatTaka(product.price * qty)}`
+              {soldOut ? "Sold Out" : size
+                ? `Add to Bag · ${formatTaka(unitPrice * qty)}`
                 : "Select a Size to Add"}
             </span>
           </button>
+
+          <Link
+            href={`/products/${product.id}`}
+            className="uz-qv-details-link"
+            onClick={onClose}
+          >
+            View Full Details →
+          </Link>
         </div>
       </div>
     </div>

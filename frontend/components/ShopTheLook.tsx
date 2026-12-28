@@ -533,7 +533,6 @@ export default function ShopTheLook({
                     <div className="tag-side">
                       <div className="tag-price">
                         <b>{formatTaka(p.price)}</b>
-                        <small>demo</small>
                       </div>
                       <button
                         className={`tag-add${taken ? " is-done" : ""}`}

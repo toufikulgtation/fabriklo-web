@@ -1,0 +1,376 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum ProductCategory {
+  Tops
+  Layers
+  Bottoms
+  Accessories
+}
+
+enum Size {
+  S
+  M
+  L
+  XL
+}
+
+enum DeliveryZone {
+  dhaka
+  outside
+}
+
+enum PaymentMethod {
+  cod
+  bkash
+  card
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+model Product {
+  id           String          @id
+  name         String
+  short        String
+  cat          ProductCategory
+  price        Int
+  comparePrice Int?
+  img          String
+  desc         String
+  colourName   String
+  colourHex    String
+  backTint     String?
+  glbUrl       String?
+  stock        Int             @default(25)
+  featured     Boolean         @default(false)
+  published    Boolean         @default(true)
+  sizes        String          @default("S,M,L,XL")
+  sku          String?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  orderItems OrderItem[]
+  variants   ProductVariant[]
+  heroSlides HeroSlide[]
+}
+
+model ProductVariant {
+  id           String   @id @default(cuid())
+  productId    String
+  colour       String
+  colourHex    String?
+  size         Size
+  sku          String   @unique
+  price        Int? // null = inherit Product.price
+  comparePrice Int? // null = inherit Product.comparePrice
+  stock        Int      @default(0)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  product    Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  orderItems OrderItem[]
+
+  @@unique([productId, colour, size])
+  @@index([productId, active])
+  @@index([stock])
+}
+
+model Order {
+  id            String        @id @default(cuid())
+  orderCode     String        @unique
+  customerName  String
+  phone         String
+  email         String?
+  zone          DeliveryZone
+  address       String
+  note          String?
+  paymentMethod PaymentMethod
+  promoCode     String?
+  subtotal      Int
+  discount      Int           @default(0)
+  shipping      Int
+  total         Int
+  status        OrderStatus   @default(PENDING)
+  // Set atomically with the CANCELLED transition when stock is restored,
+  // so cancel-restock can only ever happen once per order.
+  restocked     Boolean       @default(false)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  userId String?
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  items  OrderItem[]
+  returns ReturnRequest[]
+}
+
+model OrderItem {
+  id            String  @id @default(cuid())
+  orderId       String
+  productId     String
+  variantId     String?
+  // Snapshots at purchase time (survive later product/variant edits):
+  productName   String?
+  variantSku    String?
+  variantColour String?
+  size          Size
+  qty           Int
+  unitPrice     Int
+
+  order   Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product         @relation(fields: [productId], references: [id])
+  variant ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([productId])
+  @@index([variantId])
+}
+
+enum UserRole {
+  customer
+  admin
+}
+
+enum OtpPurpose {
+  register
+  reset
+}
+
+model User {
+  id            String        @id @default(cuid())
+  name          String
+  phone         String        @unique
+  email         String?       @unique
+  passwordHash  String
+  role          UserRole      @default(customer)
+  adminRole     String?
+  lastActiveAt  DateTime?
+  phoneVerified Boolean       @default(false)
+  addressLabel  String?
+  addressName   String?
+  addressPhone  String?
+  addressZone   DeliveryZone?
+  address       String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  orders  Order[]
+  returns ReturnRequest[]
+}
+
+model OtpCode {
+  id        String     @id @default(cuid())
+  phone     String
+  purpose   OtpPurpose
+  codeHash  String
+  attempts  Int        @default(0)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime   @default(now())
+
+  @@index([phone, purpose])
+}
+
+model NewsletterSubscriber {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  createdAt DateTime @default(now())
+}
+
+// Public contact form submissions (POST /api/contact).
+// Admin reads/triages via GET|PATCH /api/admin/contact.
+model ContactMessage {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  phone     String?
+  subject   String?
+  message   String
+  status    String   @default("new") // new | read | replied | archived
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, createdAt])
+}
+
+// ---- Admin panel models (2026-12-28) ----
+
+model Category {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  visible   Boolean  @default(true)
+  sort      Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Coupon {
+  id        String    @id @default(cuid())
+  code      String    @unique
+  type      String    @default("percent") // percent | fixed | freeship
+  value     Int
+  used       Int       @default(0) // usedCount (API also exposes usedCount alias)
+  minSpend   Int       @default(0) // minimum subtotal (BDT) to apply
+  usageLimit Int? // null = unlimited
+  startsAt   DateTime?
+  expiresAt  DateTime?
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+model Review {
+  id           String   @id @default(cuid())
+  customerName String
+  productId    String?
+  productName  String
+  rating       Int
+  title        String?
+  body         String
+  orderCode    String? // optional, verified against order when supplied
+  status       String   @default("pending") // pending | approved | hidden
+  createdAt    DateTime @default(now())
+
+  @@index([status])
+  @@index([productId, status])
+}
+
+model BlogPost {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  title     String
+  category  String
+  cover     String   @default("")
+  content   String
+  tags      String   @default("")
+  status    String   @default("draft") // draft | published
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+}
+
+model MediaAsset {
+  id        String   @id @default(cuid())
+  name      String
+  url       String
+  kind      String   @default("Products") // Products | Lookbook | Blog | Brand | Other
+  size      String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([kind])
+}
+
+model StoreSetting {
+  key       String   @id // e.g. "settings:delivery"
+  value     String // JSON string
+  updatedAt DateTime @updatedAt
+}
+
+model AdminNotification {
+  id        String   @id @default(cuid())
+  title     String
+  body      String
+  kind      String   @default("info") // info | order | stock | review | customer | coupon | blog | media | newsletter | system
+  link      String? // admin path the notification click opens, e.g. /admin/orders/<id>
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([read])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  adminId   String?
+  adminName String   @default("Admin")
+  action    String
+  details   String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model ReturnRequest {
+  id           String   @id @default(cuid())
+  orderId      String
+  orderCode    String
+  userId       String?
+  customerName String
+  phone        String
+  email        String?
+  type         String   @default("return") // return | exchange
+  reason       String
+  details      String   @default("")
+  items        Json // [{productId, variantId?, size?, qty, exchangeSize?, exchangeColour?}]
+  status       String   @default("pending") // pending | approved | rejected | received | refunded | exchanged
+  adminNote    String?
+  restocked    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  user  User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([orderCode])
+  @@index([userId])
+}
+
+model NewsletterCampaign {
+  id             String    @id @default(cuid())
+  subject        String
+  body           String
+  // queued = stored, SMTP not configured / not attempted
+  // sending | sent | partial | failed = SMTP attempt finished (counts are real)
+  status         String    @default("queued")
+  recipientCount Int       @default(0)
+  sentCount      Int       @default(0)
+  failedCount    Int       @default(0)
+  error          String?
+  createdById    String?
+  sentAt         DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+// ---- CMS: homepage hero slides (2026-12-28) ----
+// Site-content blocks (marquee/categories/lookbook/story/newsletter/
+// footer/hero copy) live in StoreSetting rows keyed "content:<key>"
+// as JSON strings — see src/lib/content.ts. Slides are real rows
+// because they are ordered, toggleable and product-linked.
+
+model HeroSlide {
+  id        String   @id @default(cuid())
+  productId String?
+  title     String
+  tagline   String   @default("")
+  imageUrl  String   @default("")
+  ctaLabel  String   @default("View Details")
+  ctaHref   String   @default("/shop")
+  sortOrder Int      @default(0)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([active, sortOrder])
+  @@index([productId])
+}

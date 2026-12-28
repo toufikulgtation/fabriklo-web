@@ -317,7 +317,7 @@ export default function HeroOrbit({
       <HeroFabricWave hostRef={heroRef} />
       <img
         className="hero-ghost"
-        src="/brand/fabriklo-wordmark.png"
+        src="/brand/fabriklo-wordmark.svg"
         alt=""
         aria-hidden="true"
         draggable={false}

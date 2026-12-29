@@ -38,13 +38,13 @@ export default function HeroOrbit({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const ringRef = useRef<HTMLDivElement | null>(null);
   const itemRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const nameRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const addBtnRef = useRef<HTMLButtonElement | null>(null);
   const addLabelRef = useRef<HTMLSpanElement | null>(null);
 
   const [frontIdx, setFrontIdx] = useState(0);
   const [inspectedIdx, setInspectedIdx] = useState<number | null>(null);
   const [size, setSize] = useState<Size>("M");
-  const [nameAnimKey, setNameAnimKey] = useState(0);
 
   const goToRef = useRef<(idx: number) => void>(() => { });
   const interactRef = useRef<() => void>(() => { });
@@ -184,29 +184,59 @@ export default function HeroOrbit({
     function renderPositions() {
       let best = 0;
       let bestDepth = -1;
+      const depths: number[] = [];
       for (let i = 0; i < count; i++) {
-        const el = itemRefs.current[i];
-        if (!el) continue;
         const a = i * STEP + rotation;
         const depth = (Math.cos(a) + 1) / 2;
+        depths[i] = depth;
         if (depth > bestDepth) {
           bestDepth = depth;
           best = i;
         }
+      }
+
+      for (let i = 0; i < count; i++) {
+        const el = itemRefs.current[i];
+        if (!el) continue;
+        const a = i * STEP + rotation;
+        const depth = depths[i];
         const x = Math.sin(a) * rx + parX * 26 * depth;
         const y = Math.cos(a) * ry + parY * 16 * depth;
         const s = 0.42 + 0.72 * depth;
+        const itemOpacity = 0.34 + 0.66 * depth;
         // Compositor-only transform + opacity (no continuous filter: blur jank!)
         el.style.transform = `translate3d(-50%,-50%,0) translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) scale(${s.toFixed(3)})`;
         el.style.zIndex = String(Math.round(depth * 100));
-        el.style.opacity = (0.34 + 0.66 * depth).toFixed(3);
+        el.style.opacity = itemOpacity.toFixed(3);
+
+        // Product name under its own garment: opacity is a function of the
+        // orbit position, not a timer. It deepens gradually as the garment
+        // approaches the middle, is fully dark at the middle, and melts
+        // away as the garment leaves. depth^12 keeps neighbours faint so
+        // two names never read as dark at once.
+        const nameEl = nameRefs.current[i];
+        if (nameEl) {
+          const nameOpacity = reduced
+            ? i === best
+              ? 1
+              : 0
+            : Math.pow(depth, 12);
+          // The name sits inside the item, whose own opacity multiplies it;
+          // divide that back out so the curve above is what the eye sees.
+          nameEl.style.opacity = Math.min(
+            1,
+            nameOpacity / itemOpacity
+          ).toFixed(3);
+          nameEl.style.visibility =
+            nameOpacity < 0.01 ? "hidden" : "visible";
+          nameEl.style.transform = `translate3d(-50%, ${((1 - nameOpacity) * 10).toFixed(1)}px, 0)`;
+        }
       }
 
       if (best !== frontIdxRef.current) {
         frontIdxRef.current = best;
         setFrontIdx(best);
         setInspectedIdx(null);
-        setNameAnimKey((k) => k + 1);
       }
     }
 
@@ -276,22 +306,6 @@ export default function HeroOrbit({
 
   const activeSlide = slides[Math.min(frontIdx, count - 1)];
   const ctaLabel = activeSlide.ctaText ?? "Add to Bag";
-
-  // Product name: rises in under the active dress, holds, then fades away slowly
-  useEffect(() => {
-    const el = document.getElementById("heroName");
-    if (!el || prefersReducedMotion()) return;
-    const anim = el.animate(
-      [
-        { opacity: 0, transform: "translate(-50%, 22px)" },
-        { opacity: 1, transform: "translate(-50%, 0)", offset: 0.16 },
-        { opacity: 1, transform: "translate(-50%, 0)", offset: 0.62 },
-        { opacity: 0.14, transform: "translate(-50%, -8px)" },
-      ],
-      { duration: 3400, easing: "cubic-bezier(.22,1,.36,1)", fill: "forwards" }
-    );
-    return () => anim.cancel();
-  }, [frontIdx, nameAnimKey]);
 
   const handleHeroAdd = async () => {
     if (!activeSlide.productId) return;
@@ -382,6 +396,15 @@ export default function HeroOrbit({
                   draggable={false}
                   style={{ objectFit: "contain", objectPosition: "center" }}
                 />
+                <span
+                  className="orbit-name display"
+                  aria-hidden="true"
+                  ref={(el) => {
+                    nameRefs.current[i] = el;
+                  }}
+                >
+                  {p.short}
+                </span>
                 {isInspected && (
                   <Link
                     className="orbit-view-btn"
@@ -395,28 +418,8 @@ export default function HeroOrbit({
             );
           })}
         </div>
-        <h1
-          key={nameAnimKey}
-          className="hero-name display pop"
-          id="heroName"
-          aria-live="polite"
-          style={{
-            bottom: "1.5%",
-            fontSize: "clamp(30px, 4.6vw, 68px)",
-            letterSpacing: ".1em",
-            lineHeight: 1,
-            zIndex: 130,
-            textShadow: "0 2px 18px rgba(247,242,233,.95), 0 0 42px rgba(247,242,233,.9)",
-          }}
-        >
-          {activeSlide.short.split("").map((ch, j) => (
-            <span
-              key={j}
-              style={{ ["--i" as string]: j } as React.CSSProperties}
-            >
-              {ch === " " ? "\u00A0" : ch}
-            </span>
-          ))}
+        <h1 className="hero-sr-only" aria-live="polite">
+          {activeSlide.title}
         </h1>
       </div>
 

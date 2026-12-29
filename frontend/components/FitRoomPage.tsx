@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import SiteChrome, { PageHero } from "./SiteChrome";
 import FitRoom from "./FitRoom";
+import TryOnYourself from "./TryOnYourself";
 import { bagCount } from "@/lib/store";
 import { animateAddToBag } from "@/lib/fly-to-bag";
 import { byId } from "@/lib/catalog";
@@ -75,6 +76,7 @@ export default function FitRoomPage() {
         </div>
       </section>
       <FitRoom bagCount={count} onOpenBag={() => router.push("/cart")} onToast={showToast} onAddBatchWithBagDrop={handleAddBatch} />
+      <TryOnYourself />
       <section className="pg-section">
         <div className="wrap">
           <div className="fr-cta">

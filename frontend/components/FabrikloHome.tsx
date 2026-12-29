@@ -44,8 +44,6 @@ export default function FabrikloHome() {
   // /api/content (heroSlides + content) with hardcoded fallback defaults.
   const { heroSlides, content } = useHomepageContent();
   const { products: apiProducts } = useProducts();
-  const bandHalf = [...content.marqueeItems, ...content.marqueeItems];
-  const bandSequence = [...bandHalf, ...bandHalf];
   const [bag, setBag] = useState<BagItem[]>([]);
   const [heldBagCount, setHeldBagCount] = useState<number | null>(null);
   const [takenRail, setTakenRail] = useState<Set<string>>(() => new Set());
@@ -396,16 +394,6 @@ export default function FabrikloHome() {
           content={content}
           onAddWithBagDrop={handleAddWithBagDrop}
         />
-
-        <div className="band-wrap" aria-hidden="true">
-          <div className="band">
-            <div className="band-track">
-              {bandSequence.map((word, i) => (
-                <span key={`${word}-${i}`}>{word}</span>
-              ))}
-            </div>
-          </div>
-        </div>
 
         <RailSection
           takenRail={takenRail}

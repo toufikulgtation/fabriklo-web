@@ -38,14 +38,16 @@ fi
 node -v
 npm -v
 
-# Load backend/.env for the migration step. The running app reads the
-# same file via dotenv; cPanel selector env vars do NOT reach this
-# deploy shell, which is why the .env file is required.
+# Read DATABASE_URL / DIRECT_URL from backend/.env for the migration
+# step. The running app reads the same file via dotenv; cPanel
+# selector env vars do NOT reach this deploy shell, which is why the
+# .env file is required. Parse only these two lines instead of
+# sourcing the whole file: other values (e.g. ADMIN_NAME with a
+# space) are valid dotenv but would break a shell source.
 if [ -f .env ]; then
-  set -a
-  # shellcheck disable=SC1091
-  . ./.env
-  set +a
+  DATABASE_URL="$(grep -E '^DATABASE_URL=' .env | tail -1 | cut -d= -f2- | tr -d '\r' | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//")"
+  DIRECT_URL="$(grep -E '^DIRECT_URL=' .env | tail -1 | cut -d= -f2- | tr -d '\r' | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//")"
+  export DATABASE_URL DIRECT_URL
 fi
 
 # 2. Install (dev included for build tools, optional excluded).

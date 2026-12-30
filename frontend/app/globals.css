@@ -3173,7 +3173,7 @@ section {
 
 .story-mark {
   width: 93%;
-  filter: drop-shadow(0 0 22px rgba(255, 255, 255, .38)) drop-shadow(0 14px 34px rgba(255, 255, 255, .16))
+  filter: drop-shadow(0 10px 24px rgba(255, 255, 255, .10))
 }
 
 .story-mark-svg {
@@ -3198,11 +3198,11 @@ section {
 }
 
 /* pieces fly in and join when the section scrolls into view;
-   each piece carries its own white glow so the navy piece keeps
-   its silhouette against the navy background */
+   each piece carries a slim white border (SVG stroke) so its shape
+   stays clear against the navy background, with only a faint glow */
 .story-piece {
   opacity: 0;
-  filter: drop-shadow(0 0 20px rgba(255, 255, 255, .42)) drop-shadow(0 12px 30px rgba(255, 255, 255, .18));
+  filter: drop-shadow(0 0 8px rgba(255, 255, 255, .16));
   transition: transform 1s var(--ease), opacity .7s var(--ease)
 }
 

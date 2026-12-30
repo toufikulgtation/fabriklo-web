@@ -1,0 +1,9 @@
+---
+# cPanel Git deployment (Web Host BD shared hosting).
+# Runs when "Update from Remote" / "Deploy HEAD Commit" is clicked in
+# cPanel -> Git Version Control. Tasks execute in the repository root.
+# All real work lives in backend/deploy-cpanel.sh so it can also be run
+# by hand from the cPanel Terminal.
+deployment:
+  tasks:
+    - /bin/bash backend/deploy-cpanel.sh

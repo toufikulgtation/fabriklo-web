@@ -82,8 +82,8 @@ function StoryMark() {
           <polygon
             points={piece.points}
             fill={piece.fill}
-            stroke={piece.fill}
-            strokeWidth="14"
+            stroke="#FFFFFF"
+            strokeWidth="5"
             strokeLinejoin="round"
           />
           <polygon

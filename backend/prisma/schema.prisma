@@ -1,5 +1,10 @@
 generator client {
   provider = "prisma-client-js"
+  // "native" covers local dev and the cPanel server (prisma generate
+  // runs on the server during deploy). The rhel targets are insurance
+  // for CloudLinux/AlmaLinux shared hosting, whose OpenSSL version
+  // (1.1 on Alma 8, 3.0 on Alma 9) is not known in advance.
+  binaryTargets = ["native", "rhel-openssl-1.1.x", "rhel-openssl-3.0.x"]
 }
 
 datasource db {

@@ -11,3 +11,6 @@ tsconfig.tsbuildinfo
 screenshots/
 tmp/
 backend/.htaccess
+
+# CloudLinux Node app document root (Passenger .htaccess lives here)
+/backend/public/

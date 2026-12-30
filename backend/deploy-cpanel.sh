@@ -6,8 +6,10 @@
 # What it does:
 #   1. Activates the Node.js virtualenv created by Setup Node.js App
 #      (~/nodevenv/<app-root>/<version>/bin/activate), any version.
-#   2. Installs dependencies INCLUDING dev (tsc + Prisma CLI are needed
-#      to build/migrate) but WITHOUT optional deps — the ML cutout
+#   2. Installs dependencies with npm ci (never rewrites the lock
+#      file, so the git tree stays clean for cPanel) INCLUDING dev
+#      (tsc + Prisma CLI are needed to build/migrate) but WITHOUT
+#      optional deps — the ML cutout
 #      package is far too heavy for shared hosting; the corner-colour
 #      cutout fallback in src/lib/cutout.ts is used instead.
 #   3. prisma generate + TypeScript build (dist/).
@@ -51,8 +53,26 @@ if [ -f .env ]; then
 fi
 
 # 2. Install (dev included for build tools, optional excluded).
-echo "== npm install"
-npm install --include=dev --omit=optional --no-audit --no-fund
+#    npm ci, NOT npm install: ci installs exactly what the committed
+#    package-lock.json says and never rewrites package.json/lock.
+#    A rewritten lock file makes the git tree dirty, and cPanel then
+#    refuses to deploy ("No uncommitted changes" requirement).
+#    CloudLinux makes backend/node_modules a symlink into the venv;
+#    npm ci would delete through that symlink and empty the venv, so
+#    remove the link first, install into a real folder, and put the
+#    symlink layout back at the end (step 5b).
+NM_TARGET=""
+if [ -L node_modules ]; then
+  NM_TARGET="$(readlink node_modules)"
+  case "$NM_TARGET" in
+    /*) ;;
+    *) NM_TARGET="$APP_DIR/$NM_TARGET" ;;
+  esac
+  echo "== node_modules is a symlink to $NM_TARGET — removing link for npm ci"
+  rm node_modules
+fi
+echo "== npm ci"
+npm ci --include=dev --omit=optional --no-audit --no-fund
 
 # 3. Prisma client + build.
 echo "== prisma generate"
@@ -70,8 +90,21 @@ else
 fi
 
 # 5. Drop dev dependencies again (disk is tight on shared hosting).
+#    --package-lock=false so prune cannot rewrite the committed lock
+#    file and dirty the git tree (cPanel would block the next deploy).
 echo "== npm prune (dev dependencies)"
-npm prune --omit=dev --omit=optional --no-audit --no-fund || true
+npm prune --omit=dev --omit=optional --package-lock=false --no-audit --no-fund || true
+
+# 5b. Restore the CloudLinux symlink layout: move the installed
+#     modules into the venv target and link node_modules back to it,
+#     so Setup Node.js App keeps seeing the layout it created.
+if [ -n "$NM_TARGET" ] && [ -d node_modules ]; then
+  echo "== Restoring node_modules symlink -> $NM_TARGET"
+  mkdir -p "$(dirname "$NM_TARGET")"
+  rm -rf "$NM_TARGET"
+  mv node_modules "$NM_TARGET"
+  ln -s "$NM_TARGET" node_modules
+fi
 
 # 6. Restart Passenger.
 mkdir -p tmp

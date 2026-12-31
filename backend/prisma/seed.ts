@@ -1,3 +1,4 @@
+import "dotenv/config";
 import { PrismaClient, ProductCategory } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { seedCms } from "./seed-cms.js";

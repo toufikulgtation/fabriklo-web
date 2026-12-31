@@ -1,4 +1,4 @@
-import sharp from "sharp";
+import { loadSharp } from "./sharp.js";
 
 /**
  * Automatic product cutout (transparent background) for media uploads.
@@ -61,6 +61,7 @@ async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): P
 
 /** Trim transparent border, centre-pad, cap size, encode WebP+alpha. */
 async function finishCutout(rgbaPng: Buffer): Promise<Omit<CutoutResult, "method" | "warning">> {
+  const sharp = await loadSharp();
   let trimmed: Buffer;
   try {
     trimmed = await sharp(rgbaPng).trim({ threshold: 10 }).png().toBuffer();
@@ -91,6 +92,7 @@ async function finishCutout(rgbaPng: Buffer): Promise<Omit<CutoutResult, "method
 }
 
 async function transparentRatio(image: Buffer): Promise<number | null> {
+  const sharp = await loadSharp();
   try {
     const { data, info } = await sharp(image)
       .ensureAlpha()
@@ -110,6 +112,7 @@ async function transparentRatio(image: Buffer): Promise<number | null> {
 
 /** ML matting via the optional @imgly/background-removal-node package. */
 async function imglyCutout(input: Buffer): Promise<Buffer> {
+  const sharp = await loadSharp();
   // Variable specifier: TypeScript/bundlers must not require the optional
   // package at build time; a missing install throws here and is caught.
   const specifier = "@imgly/background-removal-node";
@@ -152,6 +155,7 @@ async function imglyCutout(input: Buffer): Promise<Buffer> {
  * a busy photo must fail honestly instead of eating the product.
  */
 async function cornerColourCutout(input: Buffer): Promise<Buffer> {
+  const sharp = await loadSharp();
   const { data, info } = await sharp(input)
     .rotate()
     .resize({ width: MAX_DIM, height: MAX_DIM, fit: "inside", withoutEnlargement: true })
@@ -218,6 +222,7 @@ async function cornerColourCutout(input: Buffer): Promise<Buffer> {
  * result is method:"none", buffer:null and a human-readable warning.
  */
 export async function makeCutout(input: Buffer): Promise<CutoutResult> {
+  const sharp = await loadSharp();
   const engine = envEngine();
   if (engine === "off") {
     return {

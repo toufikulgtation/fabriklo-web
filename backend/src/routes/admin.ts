@@ -1479,7 +1479,7 @@ router.post("/products/:id/variants/generate", async (req, res) => {
       return;
     }
     const combos = colours.flatMap((colour: string) => sizes.map((size: string) => ({ colour, size })));
-    const missing = combos.filter(({ colour, size }) =>
+    const missing = combos.filter(({ colour, size }: { colour: string; size: string }) =>
       !product.variants.some((v) => v.colour === colour && v.size === size));
     const perVariant = intInRange(req.body?.stockPerVariant, 0, 1_000_000);
     const shares = perVariant != null

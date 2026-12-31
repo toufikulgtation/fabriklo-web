@@ -1,5 +1,6 @@
 node_modules
-dist
+# dist/ and generated/prisma-client/ are COMMITTED on purpose (the
+# cPanel server OOMs on prisma generate; see deploy-cpanel.sh).
 .env
 .env.*
 !.env.example
@@ -10,3 +11,9 @@ public/
 # CloudLinux Node selector rewrites package.json on the server;
 # the tracked source is package.cpanel.json, copied at deploy time.
 package.json
+
+# ...but the committed Prisma client keeps its own package.json.
+!generated/prisma-client/package.json
+
+# Downloaded Prisma query engines (deploy script cache, not committed).
+generated/.engines-cache/

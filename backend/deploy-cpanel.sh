@@ -8,13 +8,25 @@
 #      (~/nodevenv/<app-root>/<version>/bin/activate), any version.
 #   2. Installs dependencies with npm ci (never rewrites the lock
 #      file, so the git tree stays clean for cPanel) INCLUDING dev
-#      (tsc + Prisma CLI are needed to build/migrate) but WITHOUT
-#      optional deps — the ML cutout
-#      package is far too heavy for shared hosting; the corner-colour
-#      cutout fallback in src/lib/cutout.ts is used instead.
-#   3. prisma generate + TypeScript build (dist/).
+#      (Prisma CLI is needed to migrate) but WITHOUT optional deps —
+#      the ML cutout package is far too heavy for shared hosting; the
+#      corner-colour cutout fallback in src/lib/cutout.ts is used.
+#   3. Installs the COMMITTED Prisma client (generated/prisma-client/)
+#      into node_modules/.prisma/client and downloads the rhel query
+#      engines (binaries.prisma.sh, sha256-verified, cached in
+#      generated/.engines-cache/ so repeat deploys skip the download).
+#      There is NO `prisma generate` and NO TypeScript build on the
+#      server: generate OOMs under the CloudLinux LVE virtual-memory
+#      limit (4 GB) even with a small heap, so the generated client
+#      and the compiled dist/ are built off-server and committed.
+#      After changing prisma/schema.prisma or backend/src, regenerate
+#      + rebuild off-server and commit generated/ and dist/ together.
 #   4. prisma migrate deploy, if DATABASE_URL is available (from
 #      backend/.env — create it in File Manager, never commit it).
+#      A migration failure is logged loudly but does not block the
+#      restart, so the app can still boot and /health can answer;
+#      check the deploy log and run the migration SQL in Supabase
+#      if this step fails.
 #   5. Prunes dev dependencies again to save disk (4 GB plan).
 #   6. Touches tmp/restart.txt so Passenger restarts the app.
 set -e
@@ -83,16 +95,68 @@ fi
 echo "== npm ci"
 npm ci --include=dev --omit=optional --no-audit --no-fund
 
-# 3. Prisma client + build.
-echo "== prisma generate"
-npx prisma generate
-echo "== build (tsc -> dist/)"
-npm run build
+# 3. Committed Prisma client + committed dist/ (no generate/build
+#    on the server — see header). Fail early with a clear message if
+#    the committed artifacts are missing, instead of booting a
+#    half-deployed app.
+if [ ! -f dist/index.js ]; then
+  echo "!! dist/index.js missing — the committed build did not arrive."
+  echo "!! Aborting deploy; check that backend/dist is committed and pulled."
+  exit 1
+fi
+if [ ! -f generated/prisma-client/index.js ]; then
+  echo "!! generated/prisma-client missing — committed Prisma client not found."
+  echo "!! Aborting deploy; check that backend/generated is committed and pulled."
+  exit 1
+fi
+echo "== Installing committed Prisma client into node_modules/.prisma/client"
+mkdir -p node_modules/.prisma
+rm -rf node_modules/.prisma/client
+cp -r generated/prisma-client node_modules/.prisma/client
 
-# 4. Migrations, only when a database is configured.
+# Query engines are NOT committed (39 MB of binaries); download the
+# two rhel builds for Prisma 6.19.3 and verify sha256. Both are
+# fetched because the CloudLinux OpenSSL version (1.1 vs 3.0) is not
+# known in advance; the client picks the right one at runtime.
+# Cached under generated/.engines-cache/ (gitignored) so repeat
+# deploys do not re-download. This is a plain curl of a .gz — none
+# of the WASM/memory load that made `prisma generate` OOM here.
+PRISMA_ENGINES_COMMIT="c2990dca591cba766e3b7ef5d9e8a84796e47ab7"
+ENGINE_CACHE="generated/.engines-cache"
+mkdir -p "$ENGINE_CACHE"
+fetch_engine() {
+  target="$1"; sha="$2"
+  dest="$ENGINE_CACHE/libquery_engine-$target.so.node"
+  if [ -f "$dest" ] && echo "$sha  $dest" | sha256sum -c - >/dev/null 2>&1; then
+    echo "== Query engine $target already cached"
+  else
+    echo "== Downloading query engine $target"
+    curl -fsSL --retry 3 --max-time 300 \
+      "https://binaries.prisma.sh/all_commits/$PRISMA_ENGINES_COMMIT/$target/libquery_engine.so.node.gz" \
+      | gunzip > "$dest.tmp"
+    mv "$dest.tmp" "$dest"
+    echo "$sha  $dest" | sha256sum -c -
+  fi
+  cp "$dest" "node_modules/.prisma/client/libquery_engine-$target.so.node"
+}
+fetch_engine "rhel-openssl-1.1.x" "f20c6e2dcebff809532f24cc1af5e47bdd7e735c1ef8da49e36076fa4ac23515"
+fetch_engine "rhel-openssl-3.0.x" "a2924eab1c78a0a7bb67edac5738939fa10589ef073af5542f53812a22e4a7d8"
+ls -la node_modules/.prisma/client/libquery_engine-*.so.node
+
+# 4. Migrations, only when a database is configured. Non-fatal: the
+#    schema-engine is a native binary (not the WASM generate step
+#    that OOMed), but if it still fails we log it and continue so
+#    Passenger restarts and /health can answer. A failed migration
+#    must then be applied manually (Supabase SQL editor) — API
+#    queries against unmigrated tables will error until then.
 if [ -n "${DATABASE_URL:-}" ]; then
   echo "== prisma migrate deploy"
-  npx prisma migrate deploy
+  if npx prisma migrate deploy; then
+    echo "== Migrations OK"
+  else
+    echo "!! WARNING: prisma migrate deploy FAILED — continuing deploy."
+    echo "!! Apply the migration SQL manually in Supabase, then redeploy."
+  fi
 else
   echo "!! DATABASE_URL not set (backend/.env missing?) — skipping migrations."
   echo "!! The app will refuse to start in production until .env is created."

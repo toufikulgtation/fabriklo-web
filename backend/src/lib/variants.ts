@@ -49,7 +49,17 @@ export function variantView(v: ProductVariant, product: Pick<Product, "price" | 
  * `stock` becomes the variant sum (so existing frontend stock checks stay
  * correct) and `productStock` keeps the legacy product-level number.
  */
-export function productWithVariants<T extends Product & { variants?: ProductVariant[] }>(product: T) {
+export function productWithVariants<T extends Product & { variants?: ProductVariant[] }>(
+  product: T,
+): Omit<T, "variants"> & {
+  variants: VariantView[];
+  hasVariants: boolean;
+  productStock: number;
+  variantStock: number;
+  stock: number;
+  colours: string[];
+  availableSizes: Size[];
+} {
   const variants = (product.variants ?? [])
     .filter((v) => v.active)
     .sort((a, b) =>

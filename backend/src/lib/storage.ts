@@ -1,4 +1,4 @@
-import sharp from "sharp";
+import { loadSharp } from "./sharp.js";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 // Supabase Storage + server-side image compression.
@@ -45,6 +45,7 @@ export async function processAndUploadImage(
   name: string,
   kind = "Products",
 ): Promise<ProcessedImage> {
+  const sharp = await loadSharp();
   const originalKb = Math.round(input.length / 1024);
   const base = sharp(input).rotate(); // honour EXIF orientation
   const meta = await base.metadata();

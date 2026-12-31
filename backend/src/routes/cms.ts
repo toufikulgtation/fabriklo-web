@@ -251,7 +251,7 @@ async function updateSlide(req: Request, res: Response) {
       if (productError) { res.status(400).json({ error: productError }); return; }
     }
     const item = await prisma.heroSlide.update({
-      where: { id: req.params.id },
+      where: { id: String(req.params.id) },
       data,
       include: slideInclude,
     });

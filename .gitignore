@@ -1,7 +1,12 @@
 node_modules
 .next/
 out/
-dist/
+frontend/dist/
+# backend/dist is COMMITTED on purpose: the cPanel server cannot run
+# prisma generate (LVE memory OOM) or a reliable build, so the
+# compiled backend and generated Prisma client ship in the repo.
+!/backend/dist/
+!/backend/dist/**
 .env
 .env.*
 !.env.example

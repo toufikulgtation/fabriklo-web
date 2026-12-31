@@ -1,10 +1,15 @@
 generator client {
   provider      = "prisma-client-js"
-  // "native" covers local dev and the cPanel server (prisma generate
-  // runs on the server during deploy). The rhel targets are insurance
-  // for CloudLinux/AlmaLinux shared hosting, whose OpenSSL version
-  // (1.1 on Alma 8, 3.0 on Alma 9) is not known in advance.
-  binaryTargets = ["native", "rhel-openssl-1.1.x", "rhel-openssl-3.0.x"]
+  // "native" covers local dev. The cPanel server does NOT run
+  // prisma generate (LVE memory OOM) — the committed client in
+  // generated/prisma-client is installed by deploy-cpanel.sh,
+  // which downloads the query engines. Server evidence 31 Dec
+  // 2026: Prisma runtime detection on the CloudLinux host reports
+  // "debian-openssl-1.1.x", so the debian targets are required;
+  // rhel targets stay as insurance if detection changes. Both
+  // OpenSSL versions of each, since the host's OpenSSL is not
+  // under our control.
+  binaryTargets = ["native", "debian-openssl-1.1.x", "debian-openssl-3.0.x", "rhel-openssl-1.1.x", "rhel-openssl-3.0.x"]
 }
 
 datasource db {

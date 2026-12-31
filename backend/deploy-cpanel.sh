@@ -25,8 +25,8 @@
 #      if this step fails.
 #   4. Prunes dev dependencies again to save disk (4 GB plan).
 #   5. Installs the COMMITTED Prisma client (generated/prisma-client/)
-#      into node_modules/.prisma/client and downloads the rhel query
-#      engines (binaries.prisma.sh, sha256-verified, cached in
+#      into node_modules/.prisma/client and downloads the debian +
+#      rhel query engines (binaries.prisma.sh, sha256-verified, cached in
 #      generated/.engines-cache/ so repeat deploys skip the download).
 #      Done AFTER prune: npm prune deletes node_modules/.prisma as
 #      extraneous, so copying the client before prune loses it.
@@ -273,9 +273,14 @@ rm -rf node_modules/.prisma/client
 cp -r generated/prisma-client node_modules/.prisma/client
 
 # Query engines are NOT committed (39 MB of binaries); download the
-# two rhel builds for Prisma 6.19.3 and verify sha256. Both are
-# fetched because the CloudLinux OpenSSL version (1.1 vs 3.0) is not
-# known in advance; the client picks the right one at runtime.
+# debian + rhel builds for Prisma 6.19.3 and verify sha256. All
+# four are fetched: server evidence 31 Dec 2026 shows Prisma
+# runtime detection on this CloudLinux host reports
+# "debian-openssl-1.1.x" (not rhel), and the OpenSSL version
+# (1.1 vs 3.0) is not under our control; the client picks the
+# right one at runtime. (Prisma ships identical binaries for
+# debian/rhel at the same OpenSSL version — same sha256 — but
+# the client looks the file up by detected platform name.)
 # Cached under generated/.engines-cache/ (gitignored) so repeat
 # deploys do not re-download. This is a plain curl of a .gz — none
 # of the WASM/memory load that made `prisma generate` OOM here.
@@ -297,6 +302,8 @@ fetch_engine() {
   fi
   cp "$dest" "node_modules/.prisma/client/libquery_engine-$target.so.node"
 }
+fetch_engine "debian-openssl-1.1.x" "f20c6e2dcebff809532f24cc1af5e47bdd7e735c1ef8da49e36076fa4ac23515"
+fetch_engine "debian-openssl-3.0.x" "a2924eab1c78a0a7bb67edac5738939fa10589ef073af5542f53812a22e4a7d8"
 fetch_engine "rhel-openssl-1.1.x" "f20c6e2dcebff809532f24cc1af5e47bdd7e735c1ef8da49e36076fa4ac23515"
 fetch_engine "rhel-openssl-3.0.x" "a2924eab1c78a0a7bb67edac5738939fa10589ef073af5542f53812a22e4a7d8"
 ls -la node_modules/.prisma/client/libquery_engine-*.so.node
@@ -330,10 +337,17 @@ fi
 #     a previous mv if needed); if that does not verify either,
 #     fail loudly with a non-zero exit.
 verify_modules() {
+  # All four query engines must be present by exact platform
+  # name: 31 Dec 2026 the rhel-only install passed a glob check
+  # while the client looked for debian-openssl-1.1.x, giving a
+  # green deploy + every DB query failing.
   [ -f node_modules/dotenv/package.json ] \
     && [ -f node_modules/express/package.json ] \
     && [ -f node_modules/.prisma/client/index.js ] \
-    && ls node_modules/.prisma/client/libquery_engine-*.so.node >/dev/null 2>&1
+    && [ -f node_modules/.prisma/client/libquery_engine-debian-openssl-1.1.x.so.node ] \
+    && [ -f node_modules/.prisma/client/libquery_engine-debian-openssl-3.0.x.so.node ] \
+    && [ -f node_modules/.prisma/client/libquery_engine-rhel-openssl-1.1.x.so.node ] \
+    && [ -f node_modules/.prisma/client/libquery_engine-rhel-openssl-3.0.x.so.node ]
 }
 if ! verify_modules; then
   echo "!! Verification FAILED: dotenv/express/.prisma-client not reachable"
@@ -359,7 +373,7 @@ if ! verify_modules; then
   echo "!! Not restarting Passenger; see backend/deploy.log."
   exit 1
 fi
-echo "== Verified: dotenv, express, .prisma/client + query engine present"
+echo "== Verified: dotenv, express, .prisma/client + 4 query engines present"
 if node --input-type=module -e "await import('dotenv'); await import('express'); console.log('== Smoke check OK: dotenv + express import')"; then
   :
 else

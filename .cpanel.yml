@@ -1,5 +1,4 @@
 ---
 deployment:
   tasks:
-    - export DEPLOYPATH=/home/fabriklo/fabriklo-web
-    - cd $DEPLOYPATH && /bin/bash backend/deploy-cpanel.sh
+    - /bin/bash /home/fabriklo/fabriklo-web/backend/deploy-cpanel.sh

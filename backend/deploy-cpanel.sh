@@ -23,6 +23,15 @@ cd "$(dirname "$0")"
 APP_DIR="$(pwd)"
 echo "== Fabriklo backend deploy: $APP_DIR"
 
+# 0. Materialise package.json from the tracked template. The
+#    CloudLinux Node selector rewrites backend/package.json on the
+#    server (observed: size differs from the committed file within
+#    a minute of every pull), which made the git tree dirty and
+#    cPanel refused to deploy. So package.json is gitignored and
+#    package.cpanel.json is the tracked source of truth.
+cp package.cpanel.json package.json
+echo "== package.json restored from package.cpanel.json"
+
 # 1. Node virtualenv (CloudLinux NodeJS Selector). App root is
 #    fabriklo-web/backend, so the venv lives under
 #    ~/nodevenv/fabriklo-web/backend/<node-version>/.

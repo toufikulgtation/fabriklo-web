@@ -7,3 +7,6 @@ dist
 tmp/
 public/
 .htaccess
+# CloudLinux Node selector rewrites package.json on the server;
+# the tracked source is package.cpanel.json, copied at deploy time.
+package.json

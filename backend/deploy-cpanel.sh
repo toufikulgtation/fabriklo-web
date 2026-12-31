@@ -4,6 +4,12 @@
 # "Update from Remote", or run by hand:  bash backend/deploy-cpanel.sh
 #
 # What it does:
+#   0. Re-runs itself through tee so the WHOLE deploy output lands
+#      in backend/deploy.log (gitignored via *.log) — cPanel's UI
+#      does not show deploy stdout, so this file is the only way
+#      to see "Migrations OK" vs WARNING and where a deploy died.
+#      Connection strings / secret-looking KEY=value pairs are
+#      redacted by sed before they reach the log or the console.
 #   1. Activates the Node.js virtualenv created by Setup Node.js App
 #      (~/nodevenv/<app-root>/<version>/bin/activate), any version.
 #   2. Installs dependencies with npm ci (never rewrites the lock
@@ -11,34 +17,71 @@
 #      (Prisma CLI is needed to migrate) but WITHOUT optional deps —
 #      the ML cutout package is far too heavy for shared hosting; the
 #      corner-colour cutout fallback in src/lib/cutout.ts is used.
-#   3. Installs the COMMITTED Prisma client (generated/prisma-client/)
+#   3. prisma migrate deploy, if DATABASE_URL is available (from
+#      backend/.env — create it in File Manager, never commit it).
+#      A migration failure is logged loudly but does not block the
+#      restart, so the app can still boot and /health can answer;
+#      check deploy.log and run the migration SQL in Supabase
+#      if this step fails.
+#   4. Prunes dev dependencies again to save disk (4 GB plan).
+#   5. Installs the COMMITTED Prisma client (generated/prisma-client/)
 #      into node_modules/.prisma/client and downloads the rhel query
 #      engines (binaries.prisma.sh, sha256-verified, cached in
 #      generated/.engines-cache/ so repeat deploys skip the download).
+#      Done AFTER prune: npm prune deletes node_modules/.prisma as
+#      extraneous, so copying the client before prune loses it.
 #      There is NO `prisma generate` and NO TypeScript build on the
 #      server: generate OOMs under the CloudLinux LVE virtual-memory
 #      limit (4 GB) even with a small heap, so the generated client
 #      and the compiled dist/ are built off-server and committed.
 #      After changing prisma/schema.prisma or backend/src, regenerate
 #      + rebuild off-server and commit generated/ and dist/ together.
-#   4. prisma migrate deploy, if DATABASE_URL is available (from
-#      backend/.env — create it in File Manager, never commit it).
-#      A migration failure is logged loudly but does not block the
-#      restart, so the app can still boot and /health can answer;
-#      check the deploy log and run the migration SQL in Supabase
-#      if this step fails.
-#   5. Prunes dev dependencies again to save disk (4 GB plan).
-#   6. Touches tmp/restart.txt so Passenger restarts the app.
-#   7. On exit (success OR failure) restores any tracked file the
+#   6. Restores the CloudLinux symlink layout (node_modules ->
+#      ~/nodevenv/.../lib/node_modules), deriving the target from
+#      the venv when the symlink is missing, then VERIFIES that
+#      dotenv/express/.prisma-client are reachable through the
+#      final layout and imports. If verification fails it falls
+#      back to a real node_modules directory; if that also fails
+#      the deploy exits non-zero instead of looking successful
+#      while Passenger serves 503 "Cannot find module 'dotenv'".
+#   7. Touches tmp/restart.txt so Passenger restarts the app.
+#   8. On exit (success OR failure) restores any tracked file the
 #      deploy touched, so the git tree is clean afterwards and
 #      cPanel keeps the Deploy button enabled for the next deploy.
 set -e
 
+# 0. Log everything to backend/deploy.log. Re-exec through a pipe
+#    (not process substitution) so tee is guaranteed to finish
+#    flushing before this script exits. PIPESTATUS preserves the
+#    real deploy exit code. sed redacts postgres URLs and
+#    secret-looking assignments so .env values can never leak
+#    into the log via npm/prisma error output.
+if [ -z "${FABRIKLO_DEPLOY_LOG:-}" ]; then
+  export FABRIKLO_DEPLOY_LOG=1
+  LOG_DIR="$(cd "$(dirname "$0")" && pwd)"
+  bash "$0" "$@" 2>&1 \
+    | sed -u -E \
+        -e 's#(postgres(ql)?://[^:/@[:space:]]+):[^@[:space:]]+@#\1:***@#g' \
+        -e 's#([A-Za-z_]*(PASSWORD|SECRET|TOKEN|SERVICE_ROLE_KEY)[A-Za-z_]*)=[^[:space:]]+#\1=***#g' \
+    | tee "$LOG_DIR/deploy.log"
+  exit "${PIPESTATUS[0]}"
+fi
+
 cd "$(dirname "$0")"
 APP_DIR="$(pwd)"
 echo "== Fabriklo backend deploy: $APP_DIR"
+echo "== Started: $(date '+%Y-%m-%d %H:%M:%S %Z')"
+# Evidence for layout bugs: what node_modules looks like BEFORE we
+# touch anything (symlink to where? real dir? missing?).
+if [ -L node_modules ]; then
+  echo "== node_modules before deploy: symlink -> $(readlink node_modules)"
+elif [ -d node_modules ]; then
+  echo "== node_modules before deploy: real directory"
+else
+  echo "== node_modules before deploy: missing"
+fi
 
-# 0. Materialise package.json + package-lock.json from the tracked
+# 0b. Materialise package.json + package-lock.json from the tracked
 #    templates. The CloudLinux Node selector rewrites
 #    backend/package.json on the server (observed: size differs
 #    from the committed file within a minute of every pull), and
@@ -52,7 +95,7 @@ cp package.cpanel.json package.json
 cp package-lock.cpanel.json package-lock.json
 echo "== package.json + package-lock.json restored from templates"
 
-# 0b. Whatever happens below — success, npm failure, OOM, missing
+# 0c. Whatever happens below — success, npm failure, OOM, missing
 #     artifact — leave the working tree clean. package.json and
 #     package-lock.json are ignored now, but belt-and-braces:
 #     restore the tracked files this script or npm could touch
@@ -98,38 +141,66 @@ npm -v
 # .env file is required. Parse only these two lines instead of
 # sourcing the whole file: other values (e.g. ADMIN_NAME with a
 # space) are valid dotenv but would break a shell source.
+# Values are exported for prisma only — never echoed (and the log
+# pipe redacts them if a tool prints them).
 if [ -f .env ]; then
   DATABASE_URL="$(grep -E '^DATABASE_URL=' .env | tail -1 | cut -d= -f2- | tr -d '\r' | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//")"
   DIRECT_URL="$(grep -E '^DIRECT_URL=' .env | tail -1 | cut -d= -f2- | tr -d '\r' | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//")"
   export DATABASE_URL DIRECT_URL
 fi
 
-# 2. Install (dev included for build tools, optional excluded).
-#    npm ci, NOT npm install: ci installs exactly what the lock
-#    template says. package.json/lock on disk are gitignored
-#    copies (step 0), so even if npm or the selector rewrites
-#    them the git tree stays clean and cPanel keeps deploying.
-#    CloudLinux makes backend/node_modules a symlink into the venv;
-#    npm ci would delete through that symlink and empty the venv, so
-#    remove the link first, install into a real folder, and put the
-#    symlink layout back at the end (step 5b).
+# 2. Work out where node_modules must END UP. CloudLinux makes
+#    backend/node_modules a symlink into the venv
+#    (~/nodevenv/fabriklo-web/backend/<version>/lib/node_modules)
+#    and the selector expects that layout; a previous deploy that
+#    died mid-way can leave a real directory or a broken symlink
+#    behind, and then Passenger boots against an empty venv and
+#    dies with "Cannot find module 'dotenv'". So: take the target
+#    from the existing symlink when there is one, otherwise derive
+#    it from the venv activate path. Only accept targets matching
+#    the selector layout — anything else is not safe to rm -rf,
+#    so we keep a real node_modules directory instead (Node
+#    resolves ./node_modules either way).
 NM_TARGET=""
+NM_SOURCE=""
 if [ -L node_modules ]; then
   NM_TARGET="$(readlink node_modules)"
   case "$NM_TARGET" in
     /*) ;;
     *) NM_TARGET="$APP_DIR/$NM_TARGET" ;;
   esac
-  echo "== node_modules is a symlink to $NM_TARGET — removing link for npm ci"
+  NM_SOURCE="existing symlink"
+elif [ -n "$ACTIVATE" ]; then
+  NM_TARGET="${ACTIVATE%/bin/activate}/lib/node_modules"
+  NM_SOURCE="derived from venv"
+fi
+NM_TARGET="${NM_TARGET%/}"
+case "$NM_TARGET" in
+  */nodevenv/*/lib/node_modules)
+    echo "== node_modules target: $NM_TARGET ($NM_SOURCE)"
+    ;;
+  "")
+    echo "== No venv target — keeping a real node_modules directory"
+    ;;
+  *)
+    echo "!! node_modules target '$NM_TARGET' ($NM_SOURCE) does not match"
+    echo "!! the CloudLinux selector layout — keeping a real directory instead."
+    NM_TARGET=""
+    ;;
+esac
+# npm ci would delete through the symlink and empty the venv, so
+# remove the link first and install into a real folder; the
+# symlink layout is restored in step 6.
+if [ -L node_modules ]; then
+  echo "== Removing node_modules symlink for npm ci"
   rm node_modules
 fi
 echo "== npm ci"
 npm ci --include=dev --omit=optional --no-audit --no-fund
 
-# 3. Committed Prisma client + committed dist/ (no generate/build
-#    on the server — see header). Fail early with a clear message if
-#    the committed artifacts are missing, instead of booting a
-#    half-deployed app.
+# 3. Committed artifacts must exist (no generate/build on the
+#    server — see header). Fail early with a clear message instead
+#    of booting a half-deployed app.
 if [ ! -f dist/index.js ]; then
   echo "!! dist/index.js missing — the committed build did not arrive."
   echo "!! Aborting deploy; check that backend/dist is committed and pulled."
@@ -140,6 +211,35 @@ if [ ! -f generated/prisma-client/index.js ]; then
   echo "!! Aborting deploy; check that backend/generated is committed and pulled."
   exit 1
 fi
+
+# 4. Migrations, only when a database is configured. Non-fatal: the
+#    schema-engine is a native binary (not the WASM generate step
+#    that OOMed), but if it still fails we log it and continue so
+#    Passenger restarts and /health can answer. A failed migration
+#    must then be applied manually (Supabase SQL editor) — API
+#    queries against unmigrated tables will error until then.
+#    Runs before prune because the Prisma CLI is a dev dependency.
+if [ -n "${DATABASE_URL:-}" ]; then
+  echo "== prisma migrate deploy"
+  if npx prisma migrate deploy; then
+    echo "== Migrations OK"
+  else
+    echo "!! WARNING: prisma migrate deploy FAILED — continuing deploy."
+    echo "!! Apply the migration SQL manually in Supabase, then redeploy."
+  fi
+else
+  echo "!! DATABASE_URL not set (backend/.env missing?) — skipping migrations."
+  echo "!! The app will refuse to start in production until .env is created."
+fi
+
+# 5. Drop dev dependencies again (disk is tight on shared hosting).
+#    --package-lock=false so prune leaves the materialised lock
+#    copy alone (it is gitignored either way; see step 0b).
+echo "== npm prune (dev dependencies)"
+npm prune --omit=dev --omit=optional --package-lock=false --no-audit --no-fund || true
+
+# 5b. Committed Prisma client into node_modules/.prisma/client —
+#     AFTER prune, because prune deletes .prisma as extraneous.
 echo "== Installing committed Prisma client into node_modules/.prisma/client"
 mkdir -p node_modules/.prisma
 rm -rf node_modules/.prisma/client
@@ -174,43 +274,79 @@ fetch_engine "rhel-openssl-1.1.x" "f20c6e2dcebff809532f24cc1af5e47bdd7e735c1ef8d
 fetch_engine "rhel-openssl-3.0.x" "a2924eab1c78a0a7bb67edac5738939fa10589ef073af5542f53812a22e4a7d8"
 ls -la node_modules/.prisma/client/libquery_engine-*.so.node
 
-# 4. Migrations, only when a database is configured. Non-fatal: the
-#    schema-engine is a native binary (not the WASM generate step
-#    that OOMed), but if it still fails we log it and continue so
-#    Passenger restarts and /health can answer. A failed migration
-#    must then be applied manually (Supabase SQL editor) — API
-#    queries against unmigrated tables will error until then.
-if [ -n "${DATABASE_URL:-}" ]; then
-  echo "== prisma migrate deploy"
-  if npx prisma migrate deploy; then
-    echo "== Migrations OK"
-  else
-    echo "!! WARNING: prisma migrate deploy FAILED — continuing deploy."
-    echo "!! Apply the migration SQL manually in Supabase, then redeploy."
-  fi
-else
-  echo "!! DATABASE_URL not set (backend/.env missing?) — skipping migrations."
-  echo "!! The app will refuse to start in production until .env is created."
-fi
-
-# 5. Drop dev dependencies again (disk is tight on shared hosting).
-#    --package-lock=false so prune leaves the materialised lock
-#    copy alone (it is gitignored either way; see step 0).
-echo "== npm prune (dev dependencies)"
-npm prune --omit=dev --omit=optional --package-lock=false --no-audit --no-fund || true
-
-# 5b. Restore the CloudLinux symlink layout: move the installed
-#     modules into the venv target and link node_modules back to it,
-#     so Setup Node.js App keeps seeing the layout it created.
-if [ -n "$NM_TARGET" ] && [ -d node_modules ]; then
+# 6. Restore the CloudLinux symlink layout: move the installed
+#    modules into the venv target and link node_modules back to
+#    it. The target is removed first — `mv node_modules <existing
+#    dir>` would nest the fresh install INSIDE the old one
+#    (<target>/node_modules/dotenv), leaving the symlink pointing
+#    at a folder without dotenv. That is exactly the 503 we hit.
+if [ -n "$NM_TARGET" ] && [ -d node_modules ] && [ ! -L node_modules ]; then
   echo "== Restoring node_modules symlink -> $NM_TARGET"
   mkdir -p "$(dirname "$NM_TARGET")"
   rm -rf "$NM_TARGET"
   mv node_modules "$NM_TARGET"
   ln -s "$NM_TARGET" node_modules
 fi
+if [ -L node_modules ]; then
+  echo "== node_modules after deploy: symlink -> $(readlink node_modules)"
+else
+  echo "== node_modules after deploy: real directory"
+fi
 
-# 6. Restart Passenger.
+# 6b. Verify the layout Passenger will actually boot against.
+#     A deploy that "succeeds" while dotenv is unreachable is how
+#     we got a green deploy + 503 health. If the symlink layout
+#     does not verify, fall back to a real directory (un-nesting
+#     a previous mv if needed); if that does not verify either,
+#     fail loudly with a non-zero exit.
+verify_modules() {
+  [ -f node_modules/dotenv/package.json ] \
+    && [ -f node_modules/express/package.json ] \
+    && [ -f node_modules/.prisma/client/index.js ] \
+    && ls node_modules/.prisma/client/libquery_engine-*.so.node >/dev/null 2>&1
+}
+if ! verify_modules; then
+  echo "!! Verification FAILED: dotenv/express/.prisma-client not reachable"
+  echo "!! through node_modules. Current layout:"
+  ls -la node_modules 2>&1 | head -20 || true
+  if [ -L node_modules ] && [ -n "$NM_TARGET" ] && [ -d "$NM_TARGET" ]; then
+    echo "!! Falling back to a real node_modules directory"
+    HEAL_SRC="$NM_TARGET"
+    # Previous nested mv: real modules one level too deep.
+    if [ ! -f "$NM_TARGET/dotenv/package.json" ] \
+       && [ -f "$NM_TARGET/node_modules/dotenv/package.json" ]; then
+      HEAL_SRC="$NM_TARGET/node_modules"
+      echo "!! Found nested install at $HEAL_SRC — un-nesting"
+    fi
+    rm node_modules
+    mv "$HEAL_SRC" node_modules.heal
+    rm -rf "$NM_TARGET"
+    mv node_modules.heal node_modules
+  fi
+fi
+if ! verify_modules; then
+  echo "!! FATAL: node_modules still not usable after fallback."
+  echo "!! Not restarting Passenger; see backend/deploy.log."
+  exit 1
+fi
+echo "== Verified: dotenv, express, .prisma/client + query engine present"
+if node --input-type=module -e "await import('dotenv'); await import('express'); console.log('== Smoke check OK: dotenv + express import')"; then
+  :
+else
+  echo "!! FATAL: smoke import of dotenv/express failed — app would not boot."
+  exit 1
+fi
+# Prisma client import is a warning, not fatal: a wrong-OpenSSL
+# engine still lets /health answer, and the log line tells us
+# exactly that DB queries will fail until the engine is fixed.
+if node --input-type=module -e "await import('@prisma/client'); console.log('== Smoke check OK: @prisma/client import')"; then
+  :
+else
+  echo "!! WARNING: @prisma/client import failed (engine/OpenSSL?) —"
+  echo "!! /health may answer but DB queries will fail. See deploy.log."
+fi
+
+# 7. Restart Passenger.
 mkdir -p tmp
 touch tmp/restart.txt
 echo "== Done. Passenger restart requested (tmp/restart.txt)."

@@ -8,9 +8,13 @@ node_modules
 tmp/
 public/
 .htaccess
-# CloudLinux Node selector rewrites package.json on the server;
-# the tracked source is package.cpanel.json, copied at deploy time.
+# CloudLinux Node selector / npm rewrite package.json AND
+# package-lock.json on the server; the tracked sources are
+# package.cpanel.json + package-lock.cpanel.json, copied at
+# deploy time. Tracked copies made the git tree dirty after every
+# deploy and cPanel then disabled the Deploy button.
 package.json
+package-lock.json
 
 # ...but the committed Prisma client keeps its own package.json.
 !generated/prisma-client/package.json

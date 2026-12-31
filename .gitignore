@@ -20,3 +20,4 @@ backend/.htaccess
 # CloudLinux Node app document root (Passenger .htaccess lives here)
 /backend/public/
 /backend/package.json
+/backend/package-lock.json

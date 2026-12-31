@@ -29,20 +29,51 @@
 #      if this step fails.
 #   5. Prunes dev dependencies again to save disk (4 GB plan).
 #   6. Touches tmp/restart.txt so Passenger restarts the app.
+#   7. On exit (success OR failure) restores any tracked file the
+#      deploy touched, so the git tree is clean afterwards and
+#      cPanel keeps the Deploy button enabled for the next deploy.
 set -e
 
 cd "$(dirname "$0")"
 APP_DIR="$(pwd)"
 echo "== Fabriklo backend deploy: $APP_DIR"
 
-# 0. Materialise package.json from the tracked template. The
-#    CloudLinux Node selector rewrites backend/package.json on the
-#    server (observed: size differs from the committed file within
-#    a minute of every pull), which made the git tree dirty and
-#    cPanel refused to deploy. So package.json is gitignored and
-#    package.cpanel.json is the tracked source of truth.
+# 0. Materialise package.json + package-lock.json from the tracked
+#    templates. The CloudLinux Node selector rewrites
+#    backend/package.json on the server (observed: size differs
+#    from the committed file within a minute of every pull), and
+#    npm/selector activity rewrites package-lock.json too. Either
+#    one makes the git tree dirty and cPanel then refuses to
+#    deploy ("No uncommitted changes"). So BOTH files are
+#    gitignored and the *.cpanel.json templates are the tracked
+#    sources of truth, copied fresh at every deploy. npm ci reads
+#    the materialised package-lock.json exactly as before.
 cp package.cpanel.json package.json
-echo "== package.json restored from package.cpanel.json"
+cp package-lock.cpanel.json package-lock.json
+echo "== package.json + package-lock.json restored from templates"
+
+# 0b. Whatever happens below — success, npm failure, OOM, missing
+#     artifact — leave the working tree clean. package.json and
+#     package-lock.json are ignored now, but belt-and-braces:
+#     restore the tracked files this script or npm could touch
+#     (templates, committed dist/ + Prisma client, app entry,
+#     schema) and re-materialise the ignored copies from the
+#     restored templates. Only these named paths are restored, so
+#     running the script by hand never wipes unrelated local work.
+restore_tree() {
+  status=$?
+  if command -v git >/dev/null 2>&1; then
+    git -C "$APP_DIR" checkout -- \
+      package.cpanel.json package-lock.cpanel.json \
+      dist generated/prisma-client prisma/schema.prisma app.js \
+      >/dev/null 2>&1 || true
+  fi
+  cp package.cpanel.json package.json 2>/dev/null || true
+  cp package-lock.cpanel.json package-lock.json 2>/dev/null || true
+  echo "== Working tree restored clean (deploy exit $status)"
+  exit "$status"
+}
+trap restore_tree EXIT
 
 # 1. Node virtualenv (CloudLinux NodeJS Selector). App root is
 #    fabriklo-web/backend, so the venv lives under
@@ -74,10 +105,10 @@ if [ -f .env ]; then
 fi
 
 # 2. Install (dev included for build tools, optional excluded).
-#    npm ci, NOT npm install: ci installs exactly what the committed
-#    package-lock.json says and never rewrites package.json/lock.
-#    A rewritten lock file makes the git tree dirty, and cPanel then
-#    refuses to deploy ("No uncommitted changes" requirement).
+#    npm ci, NOT npm install: ci installs exactly what the lock
+#    template says. package.json/lock on disk are gitignored
+#    copies (step 0), so even if npm or the selector rewrites
+#    them the git tree stays clean and cPanel keeps deploying.
 #    CloudLinux makes backend/node_modules a symlink into the venv;
 #    npm ci would delete through that symlink and empty the venv, so
 #    remove the link first, install into a real folder, and put the
@@ -163,8 +194,8 @@ else
 fi
 
 # 5. Drop dev dependencies again (disk is tight on shared hosting).
-#    --package-lock=false so prune cannot rewrite the committed lock
-#    file and dirty the git tree (cPanel would block the next deploy).
+#    --package-lock=false so prune leaves the materialised lock
+#    copy alone (it is gitignored either way; see step 0).
 echo "== npm prune (dev dependencies)"
 npm prune --omit=dev --omit=optional --package-lock=false --no-audit --no-fund || true
 

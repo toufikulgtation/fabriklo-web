@@ -36,9 +36,12 @@
 #      and the compiled dist/ are built off-server and committed.
 #      After changing prisma/schema.prisma or backend/src, regenerate
 #      + rebuild off-server and commit generated/ and dist/ together.
-#   6. Restores the CloudLinux symlink layout (node_modules ->
-#      ~/nodevenv/.../lib/node_modules), deriving the target from
-#      the venv when the symlink is missing, then VERIFIES that
+#   6. Heals broken/looping symlinks (a previous mv can leave the
+#      venv target as a self-referential loop: "Too many levels of
+#      symbolic links"), restores the CloudLinux symlink layout
+#      (node_modules -> ~/nodevenv/.../lib/node_modules), deriving
+#      the target from the venv when the symlink is missing, then
+#      VERIFIES that
 #      dotenv/express/.prisma-client are reachable through the
 #      final layout and imports. If verification fails it falls
 #      back to a real node_modules directory; if that also fails
@@ -188,6 +191,30 @@ case "$NM_TARGET" in
     NM_TARGET=""
     ;;
 esac
+# A previous deploy's mv can leave a SELF-REFERENTIAL symlink loop
+# behind — observed 31 Dec 2026: the venv target itself was a loop
+# and the deploy died at mkdir with "Too many levels of symbolic
+# links" before installing anything. Heal that here, before npm ci
+# or any mkdir touches the path: a symlink that does not resolve
+# (-e fails for both broken links and loops) is removed and
+# replaced with a real directory. A symlink that DOES resolve is
+# valid and is left strictly alone. Only ever called on the app
+# root's own node_modules and on an NM_TARGET that already matched
+# the */nodevenv/*/lib/node_modules pattern above, so rm can never
+# reach outside the selector layout.
+heal_broken_symlink() {
+  heal_path="$1"
+  if [ -L "$heal_path" ] && [ ! -e "$heal_path" ]; then
+    echo "== Healing broken/looping symlink: $heal_path -> $(readlink "$heal_path")"
+    rm -f "$heal_path"
+    mkdir -p "$heal_path"
+    echo "== Healed: $heal_path is now a real directory"
+  fi
+}
+if [ -n "$NM_TARGET" ]; then
+  heal_broken_symlink "$NM_TARGET"
+fi
+heal_broken_symlink "$APP_DIR/node_modules"
 # npm ci would delete through the symlink and empty the venv, so
 # remove the link first and install into a real folder; the
 # symlink layout is restored in step 6.
@@ -282,6 +309,9 @@ ls -la node_modules/.prisma/client/libquery_engine-*.so.node
 #    at a folder without dotenv. That is exactly the 503 we hit.
 if [ -n "$NM_TARGET" ] && [ -d node_modules ] && [ ! -L node_modules ]; then
   echo "== Restoring node_modules symlink -> $NM_TARGET"
+  # Belt-and-braces: if anything above re-created a loop at the
+  # target, heal it again before mkdir/mv can die on it.
+  heal_broken_symlink "$NM_TARGET"
   mkdir -p "$(dirname "$NM_TARGET")"
   rm -rf "$NM_TARGET"
   mv node_modules "$NM_TARGET"
